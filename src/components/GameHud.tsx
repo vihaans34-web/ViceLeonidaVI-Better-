@@ -200,7 +200,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 <div className="sm:text-right">
                   <div className="text-xs text-slate-400">Inspired By</div>
                   <div className="font-display mt-0.5 text-lg font-bold tracking-wide text-white">
-                    James Ehrlichman
+                    James
                   </div>
                 </div>
               </div>
@@ -495,7 +495,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 </div>
                 <div className="mt-2 text-[11px] text-slate-400">Inspired By</div>
                 <div className="font-display mt-0.5 text-sm font-semibold text-white">
-                  James Ehrlichman
+                  James
                 </div>
               </div>
             )}
