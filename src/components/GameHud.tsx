@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   ChevronDown,
@@ -6,12 +6,15 @@ import {
   Crosshair,
   DollarSign,
   Flag,
+  Gem,
   Lock,
+  MessageSquare,
   Mouse,
   Pause,
   Play,
   Radio,
   RotateCcw,
+  Send,
   Shield,
   Star,
   Sun,
@@ -64,116 +67,172 @@ const GIGS: { id: MissionId; title: string; reward: string; desc: string }[] = [
 
 export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
   const [dockOpen, setDockOpen] = useState(true);
+  const [titleMenuOpen, setTitleMenuOpen] = useState(true);
+  const [titleControlsOpen, setTitleControlsOpen] = useState(false);
   const [gigsOpen, setGigsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [chatDraft, setChatDraft] = useState('');
   const [selectedChar, setSelectedChar] = useState<CharacterId>(hud.character);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const engine = engineRef.current;
 
-  // 1. Title / Launch Overlay
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [hud.chatMessages, chatOpen]);
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = chatDraft.trim();
+    if (!trimmed) return;
+    engine?.sendChatMessage(trimmed);
+    setChatDraft('');
+    chatInputRef.current?.blur();
+  };
+
+  // 1. Minimal Collapsible Title Overlay (leaves full-screen 3D scene completely unobstructed)
   if (!hud.started) {
     return (
-      <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/65 p-6">
-        <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-slate-950/90 p-8 shadow-2xl">
-          <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-5">
-            <div>
-              <p className="text-xs font-medium tracking-wider text-rose-400">
-                Leonida Coast · Open-World Action
-              </p>
-              <h1 className="font-display mt-1 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-                VICE LEONIDA <span className="text-rose-500">VI</span>
-              </h1>
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6">
+        {/* Top-Left Compact Brand Header */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="pointer-events-auto select-none">
+            <div className="flex items-center gap-2 text-xs font-medium tracking-wider text-rose-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+              <span>Leonida Coast</span>
+              <span aria-hidden="true">·</span>
+              <span>Ocean Drive</span>
             </div>
-            <div className="text-right text-xs text-slate-400">
-              <div>Ocean Drive</div>
-              <div>Interactive 3D Sandbox</div>
-            </div>
+            <h1 className="font-display mt-0.5 text-3xl font-bold tracking-tight text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)] sm:text-4xl">
+              VICE LEONIDA <span className="text-rose-500">VI</span>
+            </h1>
           </div>
 
-          <div className="mt-6">
-            <div className="text-xs font-medium text-slate-300 mb-3">Choose Protagonist</div>
-            <div className="grid grid-cols-2 gap-4">
-              {(['lucia', 'jason'] as CharacterId[]).map((char) => {
-                const active = selectedChar === char;
-                return (
-                  <button
-                    key={char}
-                    type="button"
-                    onClick={() => {
-                      setSelectedChar(char);
-                      engine?.setCharacter(char);
-                    }}
-                    className={`rounded-xl border p-4 text-left transition-colors ${
-                      active
-                        ? 'border-rose-500 bg-rose-500/15 text-white'
-                        : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="font-display text-lg font-bold capitalize">{char}</div>
-                    <div className="mt-1 text-xs text-slate-400">
-                      {char === 'lucia'
-                        ? 'Coral Jacket · Street Racer & Tactician'
-                        : 'Ocean Blue · Wheelman & Heavy Hitter'}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setTitleMenuOpen((v) => !v)}
+            className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 text-xs font-medium text-slate-200 shadow-lg hover:bg-slate-900"
+          >
+            {titleMenuOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            <span>{titleMenuOpen ? 'Hide UI' : 'Show UI'}</span>
+          </button>
+        </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300 sm:grid-cols-3">
-            <div>
-              <span className="font-mono-tabular font-bold text-white">WASD</span> Move / Drive
+        {/* Collapsible Bottom Launch Bar */}
+        <div className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col items-center gap-2">
+          {titleMenuOpen && titleControlsOpen && (
+            <div className="w-full rounded-xl border border-white/15 bg-slate-950/92 p-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <span className="font-display text-sm font-bold text-white">Controls &amp; Options</span>
+                <button
+                  type="button"
+                  onClick={() => setTitleControlsOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  aria-label="Close controls"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs text-slate-300 sm:grid-cols-3">
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">WASD</span> Move / Drive
+                </div>
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">F / E</span> Enter / Hijack
+                </div>
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">SPACE</span> Jump / Drift
+                </div>
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">CLICK</span> Fire Weapon
+                </div>
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">1 / 2 / 3</span> Switch Guns
+                </div>
+                <div>
+                  <span className="font-mono-tabular font-bold text-white">DRAG / L</span> Camera Look
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <div className="text-xs text-slate-400">
+                  Hijack boats or planes to reach <strong className="text-slate-200">Key Leonida</strong> &amp; <strong className="text-amber-300">Isla Cayo Leonida</strong> and claim the $15,000 Treasure Chest.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => engine?.toggleMouseLock()}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    hud.mouseLockEnabled
+                      ? 'border-sky-400 bg-sky-500 text-slate-950'
+                      : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  {hud.mouseLockEnabled ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                  <span>{hud.mouseLockEnabled ? 'Mouse Lock: On' : 'Mouse Lock: Off'}</span>
+                </button>
+              </div>
             </div>
-            <div>
-              <span className="font-mono-tabular font-bold text-white">F / E</span> Enter / Hijack Car
-            </div>
-            <div>
-              <span className="font-mono-tabular font-bold text-white">SPACE</span> Jump / Drift
-            </div>
-            <div>
-              <span className="font-mono-tabular font-bold text-white">CLICK</span> Fire Weapon
-            </div>
-            <div>
-              <span className="font-mono-tabular font-bold text-white">1 / 2 / 3</span> Switch Guns
-            </div>
-            <div>
-              <span className="font-mono-tabular font-bold text-white">DRAG / L</span> Camera Look
-            </div>
-          </div>
+          )}
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
-            <div className="flex items-center gap-2.5 text-xs text-slate-300">
-              <Mouse className="h-4 w-4 text-sky-400 shrink-0" />
-              <span>
-                <strong className="text-white">Free Mouse Look</strong> — Move mouse to turn camera without clicking (<span className="font-mono-tabular text-slate-200">Esc</span> releases)
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => engine?.toggleMouseLock()}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                hud.mouseLockEnabled
-                  ? 'border-sky-400 bg-sky-500 text-slate-950'
-                  : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              {hud.mouseLockEnabled ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-              <span>{hud.mouseLockEnabled ? 'Mouse Lock: On' : 'Mouse Lock: Off'}</span>
-            </button>
-          </div>
+          {titleMenuOpen ? (
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 shadow-2xl">
+              {/* Protagonist Toggle */}
+              <div className="flex items-center gap-1 rounded-lg bg-slate-900 p-1">
+                {(['lucia', 'jason'] as CharacterId[]).map((char) => {
+                  const active = selectedChar === char;
+                  return (
+                    <button
+                      key={char}
+                      type="button"
+                      onClick={() => {
+                        setSelectedChar(char);
+                        engine?.setCharacter(char);
+                      }}
+                      className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                        active
+                          ? 'bg-rose-500 text-white'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {char}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="mt-6 flex items-center justify-between gap-4">
-            <div className="text-xs text-slate-400">
-              Hijack boats at Marina Pier or planes at Vice Beach Airstrip to cross the Atlantic to Key Leonida Island, or hunt the cyan ? zone for the hidden 295 MPH hypercar.
+              {/* Collapsible Controls Drawer Trigger */}
+              <button
+                type="button"
+                onClick={() => setTitleControlsOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                  titleControlsOpen
+                    ? 'bg-slate-700 text-white'
+                    : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Mouse className="h-3.5 w-3.5 text-sky-400" />
+                <span>Controls</span>
+              </button>
+
+              {/* Primary Launch Action */}
+              <button
+                type="button"
+                onClick={() => engine?.startGame(selectedChar)}
+                className="whitespace-nowrap shrink-0 rounded-lg bg-rose-500 px-5 py-2 font-display text-sm font-bold tracking-wide text-white transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
+              >
+                Enter Vice Leonida
+              </button>
             </div>
+          ) : (
             <button
               type="button"
               onClick={() => engine?.startGame(selectedChar)}
-              className="whitespace-nowrap shrink-0 rounded-xl bg-rose-500 px-7 py-3.5 font-display text-base font-bold tracking-wide text-white transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
+              className="whitespace-nowrap shrink-0 rounded-xl bg-rose-500/95 px-6 py-2.5 font-display text-sm font-bold tracking-wide text-white shadow-2xl transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
             >
-              Enter Vice Leonida
+              Play Vice Leonida
             </button>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -248,6 +307,11 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
             >
               {hud.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
             </button>
+          </div>
+
+          <div className="pointer-events-auto inline-flex items-center gap-2 self-start rounded-xl border border-amber-500/35 bg-slate-950/90 px-3 py-1.5 text-xs shadow-lg">
+            <Gem className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            <span className="font-medium text-amber-200">{hud.treasureStatus}</span>
           </div>
 
           {hud.mission.active && (
@@ -368,9 +432,11 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               Respect: {hud.totalRespect.toLocaleString()} · Stunts Landed: {hud.stuntsCount}
             </p>
             <div className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200">
-              {hud.discoveredIsland
-                ? 'Key Leonida Island Charted — Villa & $1,500 Stash East of Vice Beach.'
-                : 'Follow the KEY compass marker east across the ocean by boat or seaplane to reach Key Leonida Island.'}
+              {hud.discoveredCayoIsland
+                ? 'Both Key Leonida & Isla Cayo Leonida Charted — Track the gold diamond on radar to beat rival hunters to the $15,000 Treasure Chest.'
+                : hud.discoveredIsland
+                ? 'Key Leonida Charted — Sail or fly southeast toward CAYO to discover Isla Cayo Leonida and claim the $15,000 Treasure Chest.'
+                : 'Follow KEY or CAYO compass markers east across the ocean by boat or plane to beat rival treasure hunters.'}
             </div>
             <div className="mt-6 flex flex-col gap-3">
               <button
@@ -443,8 +509,85 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
 
       {/* BOTTOM ROW: Minimap + Health (Left) | Collapsible Control Dock (Center) | Speedometer (Right) */}
       <div className="flex items-end justify-between gap-4">
-        {/* Bottom-Left: Radar + Health & Armor */}
+        {/* Bottom-Left: Live Chat + Radar + Health & Armor */}
         <div className="pointer-events-auto flex flex-col gap-2">
+          {/* Collapsible Hunter & World Chat Section */}
+          <div className="w-[270px] sm:w-[304px] rounded-xl border border-white/15 bg-slate-950/90 shadow-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setChatOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5 text-left text-xs font-semibold text-slate-200 hover:bg-slate-900"
+            >
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <MessageSquare className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Leonida Live Chat</span>
+              </span>
+              {chatOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              )}
+            </button>
+
+            {chatOpen && (
+              <>
+                <div
+                  ref={chatScrollRef}
+                  className="flex max-h-32 min-h-[84px] flex-col gap-1 overflow-y-auto px-3 py-2 text-[11px] leading-snug"
+                >
+                  {hud.chatMessages.length === 0 ? (
+                    <div className="text-slate-500">Listening on open hunter channel...</div>
+                  ) : (
+                    hud.chatMessages.map((msg) => (
+                      <div key={msg.id} className="break-words text-slate-200">
+                        <span className="mr-1.5 font-mono-tabular text-[10px] text-slate-500">
+                          {msg.time}
+                        </span>
+                        <span
+                          className={`mr-1.5 font-semibold ${
+                            msg.role === 'player'
+                              ? 'text-emerald-400'
+                              : msg.role === 'hunter'
+                              ? 'text-purple-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {msg.sender}:
+                        </span>
+                        <span className={msg.role === 'system' ? 'text-slate-300' : 'text-slate-100'}>
+                          {msg.text}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form
+                  onSubmit={handleSendChat}
+                  className="flex items-center gap-1.5 border-t border-white/10 bg-slate-900/80 px-2 py-1.5"
+                >
+                  <input
+                    ref={chatInputRef}
+                    type="text"
+                    value={chatDraft}
+                    maxLength={140}
+                    onFocus={() => engine?.releasePointerLock()}
+                    onChange={(e) => setChatDraft(e.target.value)}
+                    placeholder="Message hunters or ask chest..."
+                    className="min-w-0 flex-1 rounded-md bg-slate-950/90 px-2 py-1 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-400/70"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center shrink-0 rounded-md bg-amber-500 p-1.5 text-slate-950 hover:bg-amber-400"
+                    title="Send Message"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+
           <Minimap
             playerX={hud.playerX}
             playerZ={hud.playerZ}
@@ -453,6 +596,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
             wantedLevel={hud.wantedLevel}
             discoveredHypercar={hud.discoveredHypercar}
             discoveredIsland={hud.discoveredIsland}
+            discoveredCayoIsland={hud.discoveredCayoIsland}
           />
           <div className="grid grid-cols-2 gap-1.5 w-[152px]">
             <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/85 px-2 py-1">

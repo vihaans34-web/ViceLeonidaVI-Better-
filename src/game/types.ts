@@ -67,8 +67,16 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
 export interface MinimapBlip {
   x: number;
   z: number;
-  type: 'vehicle' | 'boat' | 'plane' | 'police' | 'mission' | 'ped';
+  type: 'vehicle' | 'boat' | 'plane' | 'police' | 'mission' | 'ped' | 'treasure' | 'hunter';
   heading?: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  sender: string;
+  role: 'player' | 'hunter' | 'system';
+  text: string;
+  time: string;
 }
 
 export interface MissionState {
@@ -124,6 +132,9 @@ export interface HudSnapshot {
   totalRespect: number;
   discoveredHypercar: boolean;
   discoveredIsland: boolean;
+  discoveredCayoIsland: boolean;
+  treasureStatus: string;
+  chatMessages: ChatMessage[];
 }
 
 export interface BuildingCollider {

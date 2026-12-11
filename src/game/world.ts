@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createYachtMesh } from './models';
+import { TreasureChestRig, createTreasureChestMesh, createYachtMesh } from './models';
 import { ProceduralTextures } from './textures';
 import { BuildingCollider, CircleCollider, InteriorZone, IslandZone, RampTrigger } from './types';
 
@@ -36,6 +36,23 @@ export interface KnockableProp {
   bulbMesh?: THREE.Mesh;
 }
 
+export interface TreasureSpot {
+  id: string;
+  label: string;
+  islandName: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface OceanShaderUniforms {
+  uTime: { value: number };
+  uSunDir: { value: THREE.Vector3 };
+  uSunColor: { value: THREE.Color };
+  uShallowColor: { value: THREE.Color };
+  uDeepColor: { value: THREE.Color };
+}
+
 export interface CityWorld {
   buildings: BuildingCollider[];
   obstacles: CircleCollider[];
@@ -45,7 +62,7 @@ export interface CityWorld {
   roadNodes: RoadNode[];
   skyDome: THREE.Mesh;
   oceanMesh: THREE.Mesh;
-  oceanBaseY: Float32Array;
+  oceanUniforms: OceanShaderUniforms;
   skyDomeMat: THREE.ShaderMaterial;
   trafficSignals: TrafficSignalGroup;
   yachts: { mesh: THREE.Group; baseX: number; baseZ: number; phase: number }[];
@@ -57,6 +74,9 @@ export interface CityWorld {
   shorelineX: number;
   mainlandAirstrip: { minX: number; maxX: number; minZ: number; maxZ: number };
   island: IslandZone;
+  islands: IslandZone[];
+  treasureChest: TreasureChestRig;
+  treasureSpots: TreasureSpot[];
   repairPads: { x: number; z: number; radius: number }[];
   supplyPads: { x: number; z: number; radius: number }[];
   islandStashPads: { x: number; z: number; radius: number }[];
@@ -76,15 +96,15 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   const neonMaterials: THREE.MeshStandardMaterial[] = [];
   const streetLampMaterials: THREE.MeshStandardMaterial[] = [];
 
-  // 0. Atmospheric Sky Dome Shader (Follows player across ocean & distant island)
-  const skyDomeGeo = new THREE.SphereGeometry(1400, 32, 24);
+  // 0. Atmospheric Sky Dome Shader (Rich Mie scattering, 3-octave FBM backlit clouds & stars)
+  const skyDomeGeo = new THREE.SphereGeometry(1750, 40, 28);
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      uTopColor: { value: new THREE.Color(0x1e1b4b) },
-      uHorizonColor: { value: new THREE.Color(0xfb7185) },
+      uTopColor: { value: new THREE.Color(0x0f1b3d) },
+      uHorizonColor: { value: new THREE.Color(0xf97360) },
       uSunDir: { value: new THREE.Vector3(0.75, 0.22, -0.45).normalize() },
       uSunColor: { value: new THREE.Color(0xfde047) },
       uStarStrength: { value: 0.25 },
@@ -120,33 +140,49 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
           f.y
         );
       }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.05;
+          a *= 0.5;
+        }
+        return v;
+      }
 
       void main() {
-        vec3 dir = normalize(vWorldPos);
+        vec3 dir = normalize(vWorldPos - cameraPosition);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.55));
+        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.52));
 
-        // Controlled sun glow & crisp solar disc
-        float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        col += uSunColor * pow(sunDot, 16.0) * 0.24;
-        col += uSunColor * smoothstep(0.9985, 0.9995, sunDot) * 0.9;
+        // Atmospheric Mie solar scatter & crisp sun disc
+        vec3 sunDir = normalize(uSunDir);
+        float sunDot = max(dot(dir, sunDir), 0.0);
+        col += uSunColor * pow(sunDot, 6.0) * 0.24;
+        col += uSunColor * pow(sunDot, 42.0) * 0.45;
+        col += uSunColor * smoothstep(0.9985, 0.9996, sunDot) * 1.45;
 
-        // Soft drifting coastal clouds
-        if (dir.y > 0.04) {
-          vec2 uv = dir.xz / (dir.y + 0.18) * 1.6 + vec2(uTime * 0.012, uTime * 0.005);
-          float c = noise(uv * 2.2) * 0.6 + noise(uv * 4.5) * 0.4;
-          float cloudMask = smoothstep(0.56, 0.82, c) * smoothstep(0.04, 0.25, dir.y);
-          vec3 cloudCol = mix(uHorizonColor * 0.95, vec3(0.85, 0.78, 0.75), 0.25);
-          col = mix(col, cloudCol, cloudMask * 0.36);
+        // Multi-octave FBM volumetric coastal clouds with sunlit silver-gold rims
+        if (dir.y > 0.025) {
+          vec2 uv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.011, uTime * 0.004);
+          float c = fbm(uv * 1.85);
+          float cloudMask = smoothstep(0.49, 0.78, c) * smoothstep(0.025, 0.2, dir.y);
+          float rim = smoothstep(0.48, 0.72, c) * pow(sunDot, 3.0);
+          vec3 cloudShadow = mix(uTopColor * 0.85, uHorizonColor * 0.82, 0.48);
+          vec3 cloudLit = mix(vec3(0.98, 0.94, 0.92), uSunColor, 0.48);
+          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(0.42 + rim * 0.85, 0.0, 1.0));
+          col = mix(col, cloudCol, cloudMask * 0.64);
         }
 
-        // Twinkling stars at dusk / night
-        if (uStarStrength > 0.01 && dir.y > 0.12) {
-          vec2 sUv = floor(dir.xz / (dir.y + 0.2) * 180.0);
+        // Crisp starfield at dusk / night
+        if (uStarStrength > 0.01 && dir.y > 0.1) {
+          vec2 sUv = floor(dir.xz / (dir.y + 0.18) * 210.0);
           float s = hash(sUv);
-          if (s > 0.995) {
-            float tw = 0.6 + 0.4 * sin(uTime * 2.5 + s * 100.0);
-            col += vec3(0.9, 0.95, 1.0) * uStarStrength * tw * smoothstep(0.12, 0.45, dir.y);
+          if (s > 0.9945) {
+            float tw = 0.55 + 0.45 * sin(uTime * 2.6 + s * 110.0);
+            col += vec3(0.88, 0.94, 1.0) * uStarStrength * tw * smoothstep(0.1, 0.42, dir.y);
           }
         }
 
@@ -161,7 +197,7 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   const terrainGeo = new THREE.PlaneGeometry(960, 960);
   terrainGeo.rotateX(-Math.PI / 2);
   const terrainMat = new THREE.MeshStandardMaterial({
-    color: 0x222c33,
+    color: 0x26313a,
     roughness: 0.9,
     metalness: 0.04,
   });
@@ -170,12 +206,14 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   terrain.receiveShadow = true;
   scene.add(terrain);
 
-  // 2. Golden Leonida Beach Sand Strip
+  // 2. Golden Leonida Beach Sand Strip with wind-rippled normal map
   const beachGeo = new THREE.PlaneGeometry(78, 900);
   beachGeo.rotateX(-Math.PI / 2);
   const beachMat = new THREE.MeshStandardMaterial({
     map: textures.sand,
-    roughness: 0.94,
+    normalMap: textures.sandNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.92,
     metalness: 0.0,
   });
   const beach = new THREE.Mesh(beachGeo, beachMat);
@@ -187,35 +225,112 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   const foamGeo = new THREE.PlaneGeometry(4.5, 900);
   foamGeo.rotateX(-Math.PI / 2);
   const foamMat = new THREE.MeshBasicMaterial({
-    color: 0xcbd5e1,
+    color: 0xe2e8f0,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.24,
     depthWrite: false,
   });
   const foam = new THREE.Mesh(foamGeo, foamMat);
   foam.position.set(143.5, 0.015, 0);
   scene.add(foam);
 
-  // 3. Deep Atlantic Ocean stretching far past Key Leonida Island
-  const oceanGeo = new THREE.PlaneGeometry(1650, 1650, 48, 48);
+  // 3. GPU-Animated Physical Atlantic Ocean with Coastal Turquoise Reefs & Sun-Path Sparkles
+  const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 140, 140);
   oceanGeo.rotateX(-Math.PI / 2);
-  const posAttr = oceanGeo.attributes.position as THREE.BufferAttribute;
-  const oceanBaseY = new Float32Array(posAttr.count);
-  for (let i = 0; i < posAttr.count; i++) {
-    oceanBaseY[i] = posAttr.getY(i);
-  }
+  const oceanUniforms: OceanShaderUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(0.75, 0.22, -0.45).normalize() },
+    uSunColor: { value: new THREE.Color(0xfbbf24) },
+    uShallowColor: { value: new THREE.Color(0x14b8a6) },
+    uDeepColor: { value: new THREE.Color(0x074166) },
+  };
   const oceanMat = new THREE.MeshPhysicalMaterial({
-    color: 0x072b42,
+    color: 0x0a4d74,
     normalMap: textures.oceanNormal,
-    normalScale: new THREE.Vector2(0.65, 0.65),
-    roughness: 0.14,
-    metalness: 0.35,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.1,
-    envMapIntensity: 0.55,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.11,
+    metalness: 0.28,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.07,
+    envMapIntensity: 1.0,
   });
+  oceanMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = oceanUniforms.uTime;
+    shader.uniforms.uSunDir = oceanUniforms.uSunDir;
+    shader.uniforms.uSunColor = oceanUniforms.uSunColor;
+    shader.uniforms.uShallowColor = oceanUniforms.uShallowColor;
+    shader.uniforms.uDeepColor = oceanUniforms.uDeepColor;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        varying vec3 vOceanWorldPos;
+        varying float vWaveCrest;`
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vec3 wpPre = (modelMatrix * vec4(position, 1.0)).xyz;
+        float t = uTime;
+        float w1x = cos(wpPre.x * 0.065 + wpPre.z * 0.025 + t * 1.65) * 0.015;
+        float w1z = cos(wpPre.x * 0.065 + wpPre.z * 0.025 + t * 1.65) * 0.006;
+        float w2x = -sin(wpPre.z * 0.085 - wpPre.x * 0.03 + t * 1.25) * 0.005;
+        float w2z = -sin(wpPre.z * 0.085 - wpPre.x * 0.03 + t * 1.25) * 0.014;
+        objectNormal = normalize(vec3(-(w1x + w2x), 1.0, -(w1z + w2z)));`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        float w1 = sin(wp0.x * 0.065 + wp0.z * 0.025 + uTime * 1.65) * 0.23;
+        float w2 = cos(wp0.z * 0.085 - wp0.x * 0.03 + uTime * 1.25) * 0.16;
+        float w3 = sin((wp0.x + wp0.z) * 0.14 - uTime * 2.15) * 0.08;
+        float hSum = w1 + w2 + w3;
+        transformed.y += hSum;
+        vWaveCrest = clamp((hSum + 0.35) / 0.85, 0.0, 1.0);
+        vOceanWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uShallowColor;
+        uniform vec3 uDeepColor;
+        varying vec3 vOceanWorldPos;
+        varying float vWaveCrest;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float shoreDist = max(0.0, vOceanWorldPos.x - 143.5);
+        float k1 = length(vec2((vOceanWorldPos.x - 680.0) / 86.0, (vOceanWorldPos.z + 120.0) / 74.0));
+        float k2 = length(vec2((vOceanWorldPos.x - 940.0) / 92.0, (vOceanWorldPos.z - 220.0) / 82.0));
+        float islLagoon = max(1.0 - smoothstep(0.98, 1.48, k1), 1.0 - smoothstep(0.98, 1.55, k2));
+        float beachLagoon = 1.0 - smoothstep(0.0, 44.0, shoreDist);
+        float shallowMask = clamp(max(beachLagoon, islLagoon), 0.0, 1.0);
+        vec3 baseWater = mix(uDeepColor, uShallowColor, pow(shallowMask, 0.72));
+        float foamBand = smoothstep(0.72, 0.98, shallowMask) * (0.45 + 0.55 * sin(uTime * 2.5 - shoreDist * 0.4 + k1 * 18.0 + k2 * 18.0));
+        diffuseColor.rgb = mix(baseWater, vec3(0.84, 0.96, 0.98), clamp(foamBand * 0.42 + pow(vWaveCrest, 3.2) * 0.08, 0.0, 0.6));`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 viewDirW = normalize(cameraPosition - vOceanWorldPos);
+        vec3 reflDir = reflect(-normalize(uSunDir), normalize(vec3(sin(vOceanWorldPos.x * 0.4 + uTime * 2.4) * 0.09, 1.0, cos(vOceanWorldPos.z * 0.45 - uTime * 2.0) * 0.09)));
+        float sunSparkle = pow(max(dot(viewDirW, reflDir), 0.0), 140.0);
+        float fresnel = pow(1.0 - max(dot(viewDirW, vec3(0.0, 1.0, 0.0)), 0.0), 3.6);
+        gl_FragColor.rgb += uSunColor * sunSparkle * 1.15;
+        gl_FragColor.rgb += mix(uDeepColor, uShallowColor, 0.55) * fresnel * 0.24;
+        #include <dithering_fragment>`
+      );
+  };
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-  oceanMesh.position.set(965, -0.18, -60);
+  oceanMesh.position.set(1050, -0.18, 40);
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
 
@@ -511,7 +626,7 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
     bd: number;
     bh: number;
     ceilY: number;
-    doorSide: 'east' | 'west' | 'south';
+    doorSide: 'east' | 'west' | 'south' | 'north';
     doorWidth: number;
     style: 'skyscraper' | 'artdeco' | 'vault';
     neonColor: number;
@@ -630,6 +745,22 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
 
       if (!stealth) {
         addNeonStrip(cx - bw / 2 - 0.08, baseY + doorH + 0.25, cz, 0.22, 0.22, doorWidth + 0.4, neonColor);
+      }
+    } else if (doorSide === 'north') {
+      addWallSeg(cx, cz + bd / 2 - wallT / 2, bw, wallT);
+      addWallSeg(cx - bw / 2 + wallT / 2, cz, wallT, bd);
+      addWallSeg(cx + bw / 2 - wallT / 2, cz, wallT, bd);
+      const pierW = (bw - doorWidth) / 2;
+      addWallSeg(cx - bw / 2 + pierW / 2, cz - bd / 2 + wallT / 2, pierW, wallT);
+      addWallSeg(cx + bw / 2 - pierW / 2, cz - bd / 2 + wallT / 2, pierW, wallT);
+
+      const lintelH = ceilY - doorH;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, lintelH, wallT), extMat);
+      lintel.position.set(cx, baseY + doorH + lintelH / 2 + 0.14, cz - bd / 2 + wallT / 2);
+      scene.add(lintel);
+
+      if (!stealth) {
+        addNeonStrip(cx, baseY + doorH + 0.25, cz - bd / 2 - 0.08, doorWidth + 0.4, 0.2, 0.2, neonColor);
       }
     } else {
       addWallSeg(cx, cz - bd / 2 + wallT / 2, bw, wallT);
@@ -777,10 +908,11 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
           scene.add(padRing);
           supplyPads.push({ x: cx - 4.0, z: cz + 14, radius: 1.9 });
         } else {
-          addBuilding(cx, cz - 14, swW * 0.68, 18, 14 + (bIdx % 3) * 4, 'artdeco', neonPalette[bIdx % neonPalette.length]);
+        addBuilding(cx, cz - 14, swW * 0.68, 18, 14 + (bIdx % 3) * 4, 'artdeco', neonPalette[bIdx % neonPalette.length]);
           addBuilding(cx, cz + 14, swW * 0.68, 18, 16 + ((bIdx + 1) % 3) * 5, 'artdeco', neonPalette[(bIdx + 2) % neonPalette.length]);
         }
       } else if (xi === 1 && zi === 1) {
+        // Open coastal Vice Plaza terrace (tall dark skyscrapers removed to preserve wide twilight horizon)
         const plazaRim = new THREE.Mesh(
           new THREE.CylinderGeometry(12, 13, 0.45, 24),
           new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
@@ -796,22 +928,19 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
           maxZ: cz + 2.8,
           height: 1.2,
         });
-        addBuilding(cx - 19, cz - 19, 14, 14, 38, 'skyscraper', 0x06b6d4);
-        addBuilding(cx + 19, cz + 19, 14, 14, 46, 'skyscraper', 0xf59e0b);
       } else if (xi === 1 && zi === 2) {
-        // Enterable #3: Apex Bank Atrium + Drive-Through Vice Customs Repair Bay
-        addBuilding(cx - 14, cz - 12, 22, 22, 36, 'skyscraper', 0x0891b2);
+        // Low-rise coastal Art Deco Apex Bank Atrium + Drive-Through Vice Customs Repair Bay (keeps horizon open behind Ocean Drive)
         addEnterableBuilding({
           name: 'Apex Bank Atrium',
           cx: cx + 14,
           cz: cz + 12,
           bw: 22,
           bd: 20,
-          bh: 32,
-          ceilY: 5.0,
+          bh: 6.4,
+          ceilY: 4.8,
           doorSide: 'east',
           doorWidth: 4.8,
-          style: 'skyscraper',
+          style: 'artdeco',
           neonColor: 0xf59e0b,
           interiorColor: 0x1e293b,
           floorColor: 0x475569,
@@ -857,8 +986,10 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
         scene.add(archL, archR, archTop);
         repairPads.push({ x: repX, z: repZ, radius: 4.0 });
       } else {
-        addBuilding(cx - 14, cz - 12, 22, 22, 30 + (bIdx % 4) * 10, 'skyscraper', neonPalette[bIdx % neonPalette.length]);
-        addBuilding(cx + 14, cz + 12, 22, 22, 24 + ((bIdx + 2) % 4) * 9, 'skyscraper', neonPalette[(bIdx + 1) % neonPalette.length]);
+        // Low coastal Art Deco pavilions on northern blocks only; keep western blocks behind Ocean Drive open to twilight horizon
+        if (zi === 0) {
+          addBuilding(cx - 14, cz - 12, 20, 20, 10 + (bIdx % 3) * 2, 'artdeco', neonPalette[bIdx % neonPalette.length]);
+        }
 
         // Enterable #4: Unmarked Stealth Bunker concealed behind NW cargo containers & concrete screen
         if (xi === 0 && zi === 0) {
@@ -1024,28 +1155,33 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
     height: 4.8,
   });
 
-  // Distant Offshore Island: Key Leonida (center: 680, -120)
+  // Distant Offshore Island #1: Key Leonida (center: 680, -120)
   const islandX = 680;
   const islandZ = -120;
   const islandRx = 86;
   const islandRz = 74;
 
-  const islSandGeo = new THREE.CylinderGeometry(1, 1.07, 1.4, 36);
+  const islSandGeo = new THREE.CylinderGeometry(1, 1.07, 1.4, 40);
   const islSand = new THREE.Mesh(islSandGeo, beachMat);
   islSand.scale.set(islandRx, 1, islandRz);
   islSand.position.set(islandX, 0.05, islandZ);
   islSand.receiveShadow = true;
   scene.add(islSand);
 
-  const islGrassGeo = new THREE.CylinderGeometry(1, 1.04, 0.42, 32);
-  const islGrassMat = new THREE.MeshStandardMaterial({ color: 0x1e4d2b, roughness: 0.9 });
+  const islGrassGeo = new THREE.CylinderGeometry(1, 1.04, 0.42, 36);
+  const islGrassMat = new THREE.MeshStandardMaterial({
+    map: textures.grass,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.88,
+  });
   const islGrass = new THREE.Mesh(islGrassGeo, islGrassMat);
   islGrass.scale.set(islandRx * 0.78, 1, islandRz * 0.78);
   islGrass.position.set(islandX + 4, 0.75, islandZ);
   islGrass.receiveShadow = true;
   scene.add(islGrass);
 
-  const islFoamGeo = new THREE.RingGeometry(0.99, 1.06, 40);
+  const islFoamGeo = new THREE.RingGeometry(0.99, 1.06, 44);
   islFoamGeo.rotateX(-Math.PI / 2);
   const islFoam = new THREE.Mesh(islFoamGeo, foamMat);
   islFoam.scale.set(islandRx * 1.05, 1, islandRz * 1.05);
@@ -1071,7 +1207,7 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   // Island Airstrip (East-West paved runway on north side of island)
   buildAirstrip(690, -148, 88, 16, 0.94, true);
 
-  // Enterable #5: Key Leonida Smugglers' Beach Villa + $5,000 Island Treasure Pad
+  // Enterable #5: Key Leonida Smugglers' Beach Villa + $1,500 Island Stash Pad
   addEnterableBuilding({
     name: "Key Leonida Villa",
     cx: 682,
@@ -1096,7 +1232,156 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   scene.add(stashPadMesh);
   islandStashPads.push({ x: 683, z: -92, radius: 2.3 });
 
-  // 7. Botanical Multi-Frond Palm Trees (Mainland + Key Leonida Island)
+  // Distant Offshore Island #2: Isla Cayo Leonida (center: 940, 220) — Ancient Ruins & Treasure Island
+  const cayoX = 940;
+  const cayoZ = 220;
+  const cayoRx = 92;
+  const cayoRz = 82;
+
+  const cayoSand = new THREE.Mesh(islSandGeo, beachMat);
+  cayoSand.scale.set(cayoRx, 1, cayoRz);
+  cayoSand.position.set(cayoX, 0.05, cayoZ);
+  cayoSand.receiveShadow = true;
+  scene.add(cayoSand);
+
+  const cayoGrass = new THREE.Mesh(islGrassGeo, islGrassMat);
+  cayoGrass.scale.set(cayoRx * 0.77, 1.25, cayoRz * 0.77);
+  cayoGrass.position.set(cayoX + 3, 0.85, cayoZ - 2);
+  cayoGrass.receiveShadow = true;
+  scene.add(cayoGrass);
+
+  const cayoFoam = new THREE.Mesh(islFoamGeo, foamMat);
+  cayoFoam.scale.set(cayoRx * 1.06, 1, cayoRz * 1.06);
+  cayoFoam.position.set(cayoX, -0.05, cayoZ);
+  scene.add(cayoFoam);
+
+  // Isla Cayo West Cove Pier (x: 840..872, z: 214..226)
+  const cayoDock = new THREE.Mesh(new THREE.BoxGeometry(32, 0.35, 12), pierMat);
+  cayoDock.position.set(856, 0.42, 220);
+  cayoDock.receiveShadow = true;
+  cayoDock.castShadow = true;
+  scene.add(cayoDock);
+  for (let px = 843; px <= 867; px += 8) {
+    const p1 = new THREE.Mesh(pilingGeo, pierMat);
+    p1.position.set(px, -0.35, 214.5);
+    const p2 = p1.clone();
+    p2.position.z = 225.5;
+    scene.add(p1, p2);
+  }
+  addNeonStrip(841, 1.4, 214.6, 0.4, 1.6, 0.4, 0xfbbf24);
+  addNeonStrip(841, 1.4, 225.4, 0.4, 1.6, 0.4, 0xfbbf24);
+
+  // Isla Cayo Bush Runway (x: 896..976, z: 168..182)
+  buildAirstrip(936, 175, 80, 14, 1.04, true);
+
+  // Enterable #6: Ancient Spanish Watchtower / Treasure Vault Ruins on Isla Cayo Leonida
+  addEnterableBuilding({
+    name: 'Cayo Watchtower Ruins',
+    cx: 954,
+    cz: 252,
+    bw: 15,
+    bd: 15,
+    bh: 11,
+    ceilY: 4.8,
+    doorSide: 'north',
+    doorWidth: 5.2,
+    style: 'vault',
+    neonColor: 0xf59e0b,
+    interiorColor: 0x292524,
+    floorColor: 0x44403c,
+    baseY: 0.96,
+    stealth: true,
+  });
+
+  // Sculpted Limestone Cliffs & Ruined Stone Pillars around Cayo Treasure Courtyard (942, 224)
+  const limestoneMat = new THREE.MeshStandardMaterial({
+    color: 0x6b7280,
+    normalMap: textures.rockNormal,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughness: 0.9,
+    metalness: 0.05,
+  });
+  const cliffCoords: [number, number, number, number, number][] = [
+    [986, 4.2, 206, 9.5, 11],
+    [994, 5.4, 228, 11.0, 14],
+    [984, 3.8, 250, 8.5, 10],
+    [966, 3.2, 274, 9.0, 8.5],
+    [906, 2.8, 268, 7.5, 7.0],
+  ];
+  for (const [cxCliff, cyCliff, czCliff, radCliff, hCliff] of cliffCoords) {
+    const crag = new THREE.Mesh(new THREE.DodecahedronGeometry(radCliff, 1), limestoneMat);
+    crag.scale.set(1.15, hCliff / (radCliff * 1.4), 0.95);
+    crag.position.set(cxCliff, cyCliff, czCliff);
+    crag.castShadow = true;
+    crag.receiveShadow = true;
+    scene.add(crag);
+    obstacles.push({ x: cxCliff, z: czCliff, radius: radCliff * 0.85, height: hCliff });
+  }
+
+  // Ancient weathered stone ruin pillars & glowing brazier lanterns framing the Cayo Treasure Plaza
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: 0x9ca3af,
+    normalMap: textures.rockNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.88,
+  });
+  const ruinTorchMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.1,
+  });
+  const archOffsets: [number, number, number][] = [
+    [934, 218, 4.6],
+    [950, 218, 4.6],
+    [934, 232, 3.8],
+    [950, 232, 4.4],
+  ];
+  for (const [px, pz, ph] of archOffsets) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, ph, 10), pillarMat);
+    col.position.set(px, 1.05 + ph * 0.5, pz);
+    col.castShadow = true;
+    col.receiveShadow = true;
+    const brazier = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), ruinTorchMat);
+    brazier.position.set(px, 1.05 + ph + 0.25, pz);
+    scene.add(col, brazier);
+    obstacles.push({ x: px, z: pz, radius: 0.78, height: ph + 1.2 });
+  }
+  const ruinGlow = new THREE.PointLight(0xf59e0b, 14, 24, 1.5);
+  ruinGlow.position.set(942, 4.8, 224);
+  scene.add(ruinGlow);
+
+  // Real 3D Treasure Chest & Rotating Island Treasure Sites
+  const treasureSpots: TreasureSpot[] = [
+    {
+      id: 'cayo_ruins',
+      label: 'Isla Cayo Sunken Temple Courtyard',
+      islandName: 'Isla Cayo Leonida',
+      x: 942,
+      y: 1.08,
+      z: 224,
+    },
+    {
+      id: 'cayo_cove',
+      label: 'Isla Cayo Palm Lagoon',
+      islandName: 'Isla Cayo Leonida',
+      x: 904,
+      y: 0.96,
+      z: 244,
+    },
+    {
+      id: 'key_bluff',
+      label: 'Key Leonida East Overlook',
+      islandName: 'Key Leonida Island',
+      x: 716,
+      y: 0.96,
+      z: -102,
+    },
+  ];
+  const treasureChest = createTreasureChestMesh();
+  treasureChest.group.position.set(treasureSpots[0].x, treasureSpots[0].y, treasureSpots[0].z);
+  scene.add(treasureChest.group);
+
+  // 7. Botanical Multi-Frond Palm Trees (Mainland + Key Leonida + Isla Cayo Leonida)
   const palmPositions: [number, number][] = [];
   for (let z = -170; z <= 130; z += 22) {
     palmPositions.push([87, z]);
@@ -1109,11 +1394,14 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   }
   palmPositions.push([-20, -20], [-20, -12], [-28, -20], [-12, -20]);
 
-  // Add lush tropical palm grove around Key Leonida Island (clear of runway & villa)
   const islandPalms: [number, number][] = [
     [624, -138], [634, -104], [648, -82], [666, -70], [705, -72], [728, -86],
     [742, -108], [744, -128], [724, -168], [662, -172], [638, -166], [658, -118],
     [708, -116], [722, -102], [692, -66], [622, -96],
+    // Isla Cayo Leonida tropical canopy
+    [884, 200], [888, 242], [902, 198], [914, 258], [924, 210], [958, 202],
+    [968, 236], [964, 268], [932, 272], [898, 224], [916, 232], [974, 196],
+    [876, 228], [948, 278], [982, 224], [920, 194],
   ];
   for (const ip of islandPalms) {
     palmPositions.push(ip);
@@ -1370,7 +1658,12 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
 
   // 10. Natural Perimeter Coastal Barrier Rocks
   const rockGeo = new THREE.DodecahedronGeometry(3.2, 1);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0x526071,
+    normalMap: textures.rockNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.9,
+  });
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 36);
   let rIdx = 0;
   for (let x = -175; x <= 115; x += 26) {
@@ -1394,6 +1687,29 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   rockInst.computeBoundingSphere();
   scene.add(rockInst);
 
+  const islands: IslandZone[] = [
+    {
+      name: 'Key Leonida Island',
+      x: islandX,
+      z: islandZ,
+      radiusX: islandRx,
+      radiusZ: islandRz,
+      groundY: 0.92,
+      dockBounds: { minX: 582, maxX: 614, minZ: -126, maxZ: -114, topY: 0.6 },
+      airstripBounds: { minX: 646, maxX: 734, minZ: -156, maxZ: -140, topY: 1.01 },
+    },
+    {
+      name: 'Isla Cayo Leonida',
+      x: cayoX,
+      z: cayoZ,
+      radiusX: cayoRx,
+      radiusZ: cayoRz,
+      groundY: 1.05,
+      dockBounds: { minX: 840, maxX: 872, minZ: 214, maxZ: 226, topY: 0.6 },
+      airstripBounds: { minX: 896, maxX: 976, minZ: 168, maxZ: 182, topY: 1.12 },
+    },
+  ];
+
   return {
     buildings,
     obstacles,
@@ -1403,7 +1719,7 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
     roadNodes,
     skyDome,
     oceanMesh,
-    oceanBaseY,
+    oceanUniforms,
     skyDomeMat,
     trafficSignals: { nsGreenMat, nsRedMat, ewGreenMat, ewRedMat },
     yachts,
@@ -1425,25 +1741,19 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
       minZ: -183,
       maxZ: -87,
     },
-    island: {
-      name: 'Key Leonida Island',
-      x: islandX,
-      z: islandZ,
-      radiusX: islandRx,
-      radiusZ: islandRz,
-      groundY: 0.92,
-      dockBounds: { minX: 582, maxX: 614, minZ: -126, maxZ: -114, topY: 0.6 },
-      airstripBounds: { minX: 646, maxX: 734, minZ: -156, maxZ: -140, topY: 1.01 },
-    },
+    island: islands[0],
+    islands,
+    treasureChest,
+    treasureSpots,
     repairPads,
     supplyPads,
     islandStashPads,
     hypercarSpawn: { x: -111.5, z: -85, heading: -Math.PI / 2 },
     playableBounds: {
       minX: -195,
-      maxX: 860,
-      minZ: -360,
-      maxZ: 320,
+      maxX: 1200,
+      minZ: -380,
+      maxZ: 480,
     },
   };
 }

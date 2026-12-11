@@ -9,12 +9,15 @@ interface MinimapProps {
   wantedLevel: number;
   discoveredHypercar: boolean;
   discoveredIsland: boolean;
+  discoveredCayoIsland: boolean;
 }
 
 const ROAD_XS = [-140, -60, 20, 76];
 const ROAD_ZS = [-140, -60, 20, 100];
 const ISLAND_X = 680;
 const ISLAND_Z = -120;
+const CAYO_X = 940;
+const CAYO_Z = 220;
 
 export const Minimap: React.FC<MinimapProps> = ({
   playerX,
@@ -24,6 +27,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   wantedLevel,
   discoveredHypercar,
   discoveredIsland,
+  discoveredCayoIsland,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -99,6 +103,35 @@ export const Minimap: React.FC<MinimapProps> = ({
     ctx.beginPath();
     ctx.moveTo(toPxX(650), toPxY(-148));
     ctx.lineTo(toPxX(730), toPxY(-148));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Isla Cayo Leonida (center: 940, 220)
+    const cx = toPxX(CAYO_X);
+    const cy = toPxY(CAYO_Z);
+    ctx.fillStyle = '#a18a5f';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 92 * scale, 82 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#15803d';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 72 * scale, 64 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Isla Cayo West Cove Pier (x: 840..872, z: 214..226)
+    ctx.fillStyle = '#78553a';
+    ctx.fillRect(toPxX(840), toPxY(214), 32 * scale, 12 * scale);
+
+    // Isla Cayo Bush Runway (x: 896..976, z: 168..182)
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(toPxX(896), toPxY(168), 80 * scale, 14 * scale);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(toPxX(900), toPxY(175));
+    ctx.lineTo(toPxX(972), toPxY(175));
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -187,6 +220,32 @@ export const Minimap: React.FC<MinimapProps> = ({
           ctx.fill();
           ctx.restore();
         }
+      } else if (blip.type === 'treasure') {
+        // Always clamp treasure blip to radar edge so the chest is always trackable
+        ctx.save();
+        ctx.translate(clampedX, clampedY);
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -5.5);
+        ctx.lineTo(5.5, 0);
+        ctx.lineTo(0, 5.5);
+        ctx.lineTo(-5.5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (blip.type === 'hunter') {
+        if (Math.abs(bx) < half + 20 && Math.abs(by) < half + 20) {
+          ctx.fillStyle = '#c084fc';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(clampedX, clampedY, 3.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       } else if (blip.type === 'vehicle') {
         if (Math.abs(bx) < half && Math.abs(by) < half) {
           ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
@@ -220,6 +279,31 @@ export const Minimap: React.FC<MinimapProps> = ({
       ctx.fillText('KEY', Math.cos(ang) * (edgeR - 11), Math.sin(ang) * (edgeR - 11));
     }
 
+    // Off-radar compass marker pointing toward Isla Cayo Leonida
+    if (Math.abs(cx) > half - 14 || Math.abs(cy) > half - 14) {
+      const ang = Math.atan2(cy, cx);
+      const edgeR = half - 11;
+      const mx = Math.cos(ang) * edgeR;
+      const my = Math.sin(ang) * edgeR;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.fillStyle = discoveredCayoIsland ? '#34d399' : '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-3.5, -3.5);
+      ctx.lineTo(-3.5, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = discoveredCayoIsland ? '#6ee7b7' : '#fcd34d';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CAYO', Math.cos(ang) * (edgeR - 12), Math.sin(ang) * (edgeR - 12));
+    }
+
     // Player Arrow at center (rotated by heading: heading 0 = +Z down on north-up map)
     ctx.save();
     // In canvas: +X is East (+world X), +Y is South (+world Z)
@@ -240,7 +324,7 @@ export const Minimap: React.FC<MinimapProps> = ({
     ctx.restore();
 
     ctx.restore();
-  }, [playerX, playerZ, playerHeading, blips, wantedLevel, discoveredHypercar, discoveredIsland]);
+  }, [playerX, playerZ, playerHeading, blips, wantedLevel, discoveredHypercar, discoveredIsland, discoveredCayoIsland]);
 
   return (
     <div

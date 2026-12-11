@@ -537,7 +537,7 @@ const HAIR_TONES = [0x171210, 0x2c1e16, 0x4b3121, 0x71492a, 0xa67c52, 0x3b3b40];
 const PANTS_TONES = [0x1e293b, 0x0f172a, 0x334155, 0x3f3f46, 0x78716c, 0x1e3a5f];
 
 export function createCharacterMesh(
-  preset: CharacterId | 'civilian' | 'police',
+  preset: CharacterId | 'civilian' | 'police' | 'hunter',
   contactShadowTex: THREE.Texture,
   tintColor?: number,
   variantSeed = 0
@@ -574,7 +574,7 @@ export function createCharacterMesh(
       ? 0x0284c7
       : preset === 'police'
       ? 0x1e3a8a
-      : tintColor ?? 0x64748b;
+      : tintColor ?? (preset === 'hunter' ? 0xb45309 : 0x64748b);
 
   const pantsColor =
     preset === 'police'
@@ -583,6 +583,8 @@ export function createCharacterMesh(
       ? 0x1e293b
       : preset === 'jason'
       ? 0x334155
+      : preset === 'hunter'
+      ? 0x451a03
       : PANTS_TONES[seed % PANTS_TONES.length];
 
   const hairColor =
@@ -592,7 +594,7 @@ export function createCharacterMesh(
       ? 0x452c1e
       : HAIR_TONES[(seed >> 2) % HAIR_TONES.length];
 
-  const shortSleeves = preset === 'civilian' && seed % 2 === 0;
+  const shortSleeves = (preset === 'civilian' || preset === 'hunter') && seed % 2 === 0;
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.56, metalness: 0.02 });
   const jacketMat = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.68, metalness: 0.05 });
@@ -712,6 +714,16 @@ export function createCharacterMesh(
     badge.rotation.x = Math.PI / 2;
     badge.position.set(-0.095, 0.41, 0.132);
     torsoGroup.add(vest, badge);
+  } else if (preset === 'hunter') {
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65 });
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.14), packMat);
+    backpack.position.set(0, 0.31, -0.17);
+    backpack.castShadow = true;
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 10), strapMat);
+    roll.rotation.z = Math.PI / 2;
+    roll.position.set(0, 0.49, -0.16);
+    torsoGroup.add(backpack, roll);
   }
 
   // Clean, Natural Head Group (No creepy bulging eyes, boxy nose, or double jaw)
@@ -811,6 +823,20 @@ export function createCharacterMesh(
     capBrim.position.set(0, 0.272, 0.132);
     capBrim.rotation.x = 0.08;
     headGroup.add(baseHair, capDome, capBrim);
+  } else if (preset === 'hunter') {
+    const hairTrim = new THREE.Mesh(new THREE.SphereGeometry(0.158, 16, 12), hairMat);
+    hairTrim.scale.set(0.91, 0.96, 0.97);
+    hairTrim.position.set(0, 0.24, -0.015);
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.84 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.022, 18), hatMat);
+    brim.position.set(0, 0.305, 0);
+    brim.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.155, 0.12, 16), hatMat);
+    crown.position.set(0, 0.37, 0);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.16, 0.025, 16), bandMat);
+    band.position.set(0, 0.325, 0);
+    headGroup.add(hairTrim, brim, crown, band);
   } else {
     // Clean textured short crop / fade
     const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), hairMat);
@@ -1242,7 +1268,10 @@ export function animateCharacterRig(
   }
 }
 
-export function setRigWeapon(rig: CharacterRig, weapon: WeaponId): void {
+export function setRigWeapon(rig: CharacterRig, weapon: WeaponId | null): void {
+  if (rig.weaponAlign) {
+    rig.weaponAlign.visible = weapon !== null;
+  }
   if (!rig.weaponVariants) return;
   rig.weaponVariants.pistol.visible = weapon === 'pistol';
   rig.weaponVariants.smg.visible = weapon === 'smg';
@@ -1704,4 +1733,205 @@ function createPlaneMesh(
     propellerGroup,
   };
 }
+
+export interface TreasureChestRig {
+  group: THREE.Group;
+  lidGroup: THREE.Group;
+  goldMound: THREE.Group;
+  glowLight: THREE.PointLight;
+  beamMesh: THREE.Mesh;
+  haloMesh: THREE.Mesh;
+}
+
+export function createTreasureChestMesh(): TreasureChestRig {
+  const group = new THREE.Group();
+
+  const oakMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3317,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const darkPlankMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1f0e,
+    roughness: 0.82,
+    metalness: 0.05,
+  });
+  const goldTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    metalness: 0.92,
+    roughness: 0.18,
+    emissive: 0x78350f,
+    emissiveIntensity: 0.22,
+  });
+  const goldCoinMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    metalness: 0.95,
+    roughness: 0.14,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.45,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.85,
+    roughness: 0.32,
+  });
+
+  // 1. Stone / Sand Pedestal Ring beneath Chest
+  const pedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.35, 0.18, 16),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 })
+  );
+  pedestal.position.y = 0.09;
+  pedestal.receiveShadow = true;
+  group.add(pedestal);
+
+  // 2. Lower Oak Base Box (open interior cavity with hollow top feel)
+  const chestW = 1.48;
+  const chestH = 0.68;
+  const chestD = 0.96;
+  const baseY = 0.18;
+
+  const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(chestW, 0.12, chestD), darkPlankMat);
+  floorSlab.position.y = baseY + 0.06;
+  const wallF = new THREE.Mesh(new THREE.BoxGeometry(chestW, chestH, 0.09), oakMat);
+  wallF.position.set(0, baseY + chestH * 0.5, chestD * 0.5 - 0.045);
+  wallF.castShadow = true;
+  const wallB = wallF.clone();
+  wallB.position.z = -chestD * 0.5 + 0.045;
+  const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.09, chestH, chestD - 0.16), oakMat);
+  wallL.position.set(-chestW * 0.5 + 0.045, baseY + chestH * 0.5, 0);
+  wallL.castShadow = true;
+  const wallR = wallL.clone();
+  wallR.position.x = chestW * 0.5 - 0.045;
+  group.add(floorSlab, wallF, wallB, wallL, wallR);
+
+  // Riveted forged gold corner & band straps on lower box
+  for (const bx of [-chestW * 0.48, -0.26, 0.26, chestW * 0.48]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, chestH + 0.03, chestD + 0.04), goldTrimMat);
+    strap.position.set(bx, baseY + chestH * 0.5, 0);
+    strap.castShadow = true;
+    group.add(strap);
+  }
+  const topRimF = new THREE.Mesh(new THREE.BoxGeometry(chestW + 0.05, 0.06, 0.07), goldTrimMat);
+  topRimF.position.set(0, baseY + chestH, chestD * 0.5 - 0.02);
+  const topRimB = topRimF.clone();
+  topRimB.position.z = -chestD * 0.5 + 0.02;
+  group.add(topRimF, topRimB);
+
+  // Brass Escutcheon & Heavy Padlock on Front
+  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.06), goldTrimMat);
+  lockPlate.position.set(0, baseY + chestH - 0.04, chestD * 0.5 + 0.03);
+  const padlockBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.07), ironMat);
+  padlockBody.position.set(0, baseY + chestH - 0.18, chestD * 0.5 + 0.05);
+  const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.08), goldCoinMat);
+  keyhole.position.set(0, baseY + chestH - 0.18, chestD * 0.5 + 0.055);
+  group.add(lockPlate, padlockBody, keyhole);
+
+  // 3. Mound of Shimmering Gold Coins, Ingots & Precious Gems inside chest
+  const goldMound = new THREE.Group();
+  goldMound.position.set(0, baseY + chestH - 0.16, 0);
+
+  const moundCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.62, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    goldCoinMat
+  );
+  moundCore.scale.set(1.02, 0.34, 0.62);
+  goldMound.add(moundCore);
+
+  const coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 10);
+  for (let i = 0; i < 24; i++) {
+    const coin = new THREE.Mesh(coinGeo, goldCoinMat);
+    const a = (i / 24) * Math.PI * 2;
+    const rad = (i % 4) * 0.12 + 0.06;
+    coin.position.set(Math.cos(a) * rad * 1.4, 0.08 + (i % 3) * 0.045, Math.sin(a) * rad * 0.75);
+    coin.rotation.set((Math.random() - 0.5) * 0.4, a, (Math.random() - 0.5) * 0.4);
+    goldMound.add(coin);
+  }
+  const barGeo = new THREE.BoxGeometry(0.24, 0.08, 0.11);
+  for (let b = 0; b < 5; b++) {
+    const bar = new THREE.Mesh(barGeo, goldTrimMat);
+    bar.position.set((b - 2) * 0.22, 0.11 + (b % 2) * 0.05, ((b % 3) - 1) * 0.12);
+    bar.rotation.y = (b - 2) * 0.25;
+    goldMound.add(bar);
+  }
+  const gemColors = [0xef4444, 0x10b981, 0x38bdf8, 0xe879f9];
+  const gemGeo = new THREE.OctahedronGeometry(0.075, 0);
+  gemColors.forEach((gc, idx) => {
+    const gem = new THREE.Mesh(
+      gemGeo,
+      new THREE.MeshPhysicalMaterial({
+        color: gc,
+        emissive: gc,
+        emissiveIntensity: 0.65,
+        roughness: 0.06,
+        metalness: 0.1,
+        clearcoat: 1.0,
+      })
+    );
+    gem.position.set((idx - 1.5) * 0.26, 0.19, (idx % 2 === 0 ? 1 : -1) * 0.09);
+    goldMound.add(gem);
+  });
+  group.add(goldMound);
+
+  // 4. Hinged Barrel-Vaulted Lid Group (pivots along back edge to swing open)
+  const lidGroup = new THREE.Group();
+  lidGroup.position.set(0, baseY + chestH, -chestD * 0.5 + 0.04);
+
+  const barrelGeo = new THREE.CylinderGeometry(chestD * 0.5, chestD * 0.5, chestW, 14, 1, false, 0, Math.PI);
+  barrelGeo.rotateZ(Math.PI / 2);
+  barrelGeo.rotateY(Math.PI / 2);
+  const lidBarrel = new THREE.Mesh(barrelGeo, oakMat);
+  lidBarrel.position.set(0, 0, chestD * 0.5 - 0.04);
+  lidBarrel.scale.set(1, 0.85, 1);
+  lidBarrel.castShadow = true;
+  lidGroup.add(lidBarrel);
+
+  for (const sx of [-chestW * 0.48, -0.26, 0.26, chestW * 0.48]) {
+    const bandGeo = new THREE.CylinderGeometry(chestD * 0.525, chestD * 0.525, 0.095, 14, 1, false, 0, Math.PI);
+    bandGeo.rotateZ(Math.PI / 2);
+    bandGeo.rotateY(Math.PI / 2);
+    const band = new THREE.Mesh(bandGeo, goldTrimMat);
+    band.position.set(sx, 0, chestD * 0.5 - 0.04);
+    band.scale.set(1, 0.86, 1);
+    lidGroup.add(band);
+  }
+  const hasp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), goldTrimMat);
+  hasp.position.set(0, -0.02, chestD - 0.02);
+  lidGroup.add(hasp);
+  group.add(lidGroup);
+
+  // 5. Golden Point Light + Skyward Treasure Beacon Pillar & Rotating Halo
+  const glowLight = new THREE.PointLight(0xfbbf24, 9, 18, 1.5);
+  glowLight.position.set(0, 1.35, 0);
+  group.add(glowLight);
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 1.15, 26, 16, 1, true), beamMat);
+  beamMesh.position.y = 13.0;
+  group.add(beamMesh);
+
+  const haloMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(1.32, 0.045, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72 })
+  );
+  haloMesh.rotation.x = Math.PI / 2;
+  haloMesh.position.y = 0.24;
+  group.add(haloMesh);
+
+  return {
+    group,
+    lidGroup,
+    goldMound,
+    glowLight,
+    beamMesh,
+    haloMesh,
+  };
+}
+
 

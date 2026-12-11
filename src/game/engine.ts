@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -18,6 +17,7 @@ import { ProceduralTextures, createProceduralTextures } from './textures';
 import {
   CameraMode,
   CharacterId,
+  ChatMessage,
   HudSnapshot,
   MinimapBlip,
   MissionId,
@@ -108,6 +108,25 @@ interface SkidMark {
   life: number;
 }
 
+interface HunterEntity {
+  id: number;
+  name: string;
+  rig: CharacterRig;
+  skiffMesh: THREE.Group;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  health: number;
+  alive: boolean;
+  respawnTimer: number;
+  walkPhase: number;
+  state: 'boating' | 'seeking' | 'fleeing_loot';
+  carryingLoot: boolean;
+  shootCooldown: number;
+  chatterTimer: number;
+}
+
 const VEHICLE_NAMES: Record<VehicleKind, string[]> = {
   supercar: ['Cheetah GT', 'Infernus VI', 'Turismo Leonida'],
   hypercar: ['Valkyrie Apex X-6'],
@@ -129,9 +148,13 @@ const TOD_PRESETS: Record<
     sunColor: number;
     sunIntensity: number;
     sunPos: [number, number, number];
+    rimColor: number;
+    rimIntensity: number;
     hemiSky: number;
     hemiGround: number;
     hemiIntensity: number;
+    oceanShallow: number;
+    oceanDeep: number;
     neonPower: number;
     windowPower: number;
     starStrength: number;
@@ -140,72 +163,88 @@ const TOD_PRESETS: Record<
   }
 > = {
   sunset: {
-    skyTop: 0x0c1022,
-    skyHorizon: 0x8a3b4e,
-    fog: 0x1e1528,
-    fogDensity: 0.0024,
-    sunColor: 0xe67e51,
-    sunIntensity: 1.45,
-    sunPos: [140, 36, -90],
-    hemiSky: 0x9d4edd,
-    hemiGround: 0x0f172a,
-    hemiIntensity: 0.45,
-    neonPower: 1.25,
-    windowPower: 0.42,
+    skyTop: 0x0f1c42,
+    skyHorizon: 0xf4725c,
+    fog: 0x3b2640,
+    fogDensity: 0.00092,
+    sunColor: 0xffb36b,
+    sunIntensity: 2.35,
+    sunPos: [175, 48, -95],
+    rimColor: 0x38bdf8,
+    rimIntensity: 0.62,
+    hemiSky: 0xc084fc,
+    hemiGround: 0x1e293b,
+    hemiIntensity: 0.62,
+    oceanShallow: 0x14b8a6,
+    oceanDeep: 0x083b66,
+    neonPower: 1.35,
+    windowPower: 0.45,
     starStrength: 0.35,
     headlightsOn: true,
-    bloomStrength: 0.18,
+    bloomStrength: 0.22,
   },
   night: {
-    skyTop: 0x03050c,
-    skyHorizon: 0x0c1733,
-    fog: 0x050914,
-    fogDensity: 0.0026,
-    sunColor: 0x64748b,
-    sunIntensity: 0.55,
-    sunPos: [-80, 120, 60],
-    hemiSky: 0x1e3a8a,
-    hemiGround: 0x050508,
-    hemiIntensity: 0.32,
-    neonPower: 1.55,
-    windowPower: 0.52,
-    starStrength: 0.95,
+    skyTop: 0x030712,
+    skyHorizon: 0x0f2147,
+    fog: 0x070d1c,
+    fogDensity: 0.00108,
+    sunColor: 0x93c5fd,
+    sunIntensity: 0.85,
+    sunPos: [-90, 130, 70],
+    rimColor: 0xf43f5e,
+    rimIntensity: 0.35,
+    hemiSky: 0x1e40af,
+    hemiGround: 0x090d16,
+    hemiIntensity: 0.44,
+    oceanShallow: 0x0d5c63,
+    oceanDeep: 0x041b33,
+    neonPower: 1.75,
+    windowPower: 0.62,
+    starStrength: 0.98,
     headlightsOn: true,
-    bloomStrength: 0.24,
+    bloomStrength: 0.28,
   },
   dawn: {
-    skyTop: 0x262344,
-    skyHorizon: 0x9f6b56,
-    fog: 0x453549,
-    fogDensity: 0.0022,
-    sunColor: 0xd4a373,
-    sunIntensity: 1.25,
-    sunPos: [150, 46, 80],
+    skyTop: 0x1e2952,
+    skyHorizon: 0xfb927a,
+    fog: 0x4f3d56,
+    fogDensity: 0.0009,
+    sunColor: 0xfcd34d,
+    sunIntensity: 2.1,
+    sunPos: [185, 58, 95],
+    rimColor: 0x67e8f9,
+    rimIntensity: 0.55,
     hemiSky: 0x7dd3fc,
     hemiGround: 0x1e293b,
-    hemiIntensity: 0.5,
-    neonPower: 0.8,
-    windowPower: 0.25,
-    starStrength: 0.12,
+    hemiIntensity: 0.65,
+    oceanShallow: 0x2dd4bf,
+    oceanDeep: 0x0b4870,
+    neonPower: 0.85,
+    windowPower: 0.28,
+    starStrength: 0.14,
     headlightsOn: false,
-    bloomStrength: 0.14,
+    bloomStrength: 0.18,
   },
   day: {
-    skyTop: 0x1e5c8a,
-    skyHorizon: 0x7ca7c4,
-    fog: 0x5c85a3,
-    fogDensity: 0.0017,
-    sunColor: 0xfef3c7,
-    sunIntensity: 1.65,
-    sunPos: [80, 160, 50],
-    hemiSky: 0x93c5fd,
+    skyTop: 0x0e5ca8,
+    skyHorizon: 0x8ad4f5,
+    fog: 0x7ec4e8,
+    fogDensity: 0.00072,
+    sunColor: 0xfff8e7,
+    sunIntensity: 2.55,
+    sunPos: [105, 175, 65],
+    rimColor: 0x7dd3fc,
+    rimIntensity: 0.58,
+    hemiSky: 0xbae6fd,
     hemiGround: 0x334155,
-    hemiIntensity: 0.6,
-    neonPower: 0.3,
-    windowPower: 0.08,
+    hemiIntensity: 0.78,
+    oceanShallow: 0x14b8a6,
+    oceanDeep: 0x035388,
+    neonPower: 0.35,
+    windowPower: 0.1,
     starStrength: 0.0,
     headlightsOn: false,
-    bloomStrength: 0.1,
+    bloomStrength: 0.12,
   },
 };
 
@@ -252,7 +291,8 @@ export class ViceEngine {
 
   // Lighting refs for dynamic TimeOfDay
   private sunLight!: THREE.DirectionalLight;
-  private sunOffset = new THREE.Vector3(140, 42, -90);
+  private rimLight!: THREE.DirectionalLight;
+  private sunOffset = new THREE.Vector3(175, 48, -95);
   private hemiLight!: THREE.HemisphereLight;
   private muzzleLight!: THREE.PointLight;
   private muzzleLightTimer = 0;
@@ -261,11 +301,11 @@ export class ViceEngine {
   // Player state
   private playerRig!: CharacterRig;
   private playerCharacter: CharacterId = 'lucia';
-  private playerX = 76;
-  private playerY = 0;
-  private playerZ = 65;
+  private playerX = 65.2;
+  private playerY = 0.16;
+  private playerZ = 60.0;
   private playerVy = 0;
-  private playerHeading = Math.PI;
+  private playerHeading = Math.PI * 0.94;
   private playerWalkPhase = 0;
   private playerRecoil = 0;
   private aimHoldTimer = 0;
@@ -278,6 +318,7 @@ export class ViceEngine {
   // Vehicle / Combat / Wanted state
   private vehicles: VehicleEntity[] = [];
   private peds: PedEntity[] = [];
+  private hunters: HunterEntity[] = [];
   private tracers: Tracer[] = [];
   private particles: Particle[] = [];
   private skidMarks: SkidMark[] = [];
@@ -295,10 +336,20 @@ export class ViceEngine {
   private bustProgress = 0;
   private discoveredHypercar = false;
   private discoveredIsland = false;
+  private discoveredCayoIsland = false;
   private hypercarHintStage = 0;
   private playTimeSinceStart = 0;
   private supplyCooldown = 0;
   private islandStashCooldown = 0;
+
+  // Treasure Chest & Chat state
+  private treasureSpotIdx = 0;
+  private treasureOpened = false;
+  private treasureOpenProgress = 0;
+  private treasureHolder: string | null = null;
+  private treasureRespawnTimer = 0;
+  private chatMessages: ChatMessage[] = [];
+  private nextChatId = 1;
 
   // Game flow & settings
   private started = false;
@@ -321,8 +372,8 @@ export class ViceEngine {
   private mouseLockEnabled = false;
   private pointerLocked = false;
   private manualCamTimer = 0;
-  private camCurrentPos = new THREE.Vector3(76, 8, 82);
-  private camCurrentLook = new THREE.Vector3(76, 2, 60);
+  private camCurrentPos = new THREE.Vector3(80.2, 3.45, 76.5);
+  private camCurrentLook = new THREE.Vector3(69.5, 2.25, 36.0);
 
   // Input state
   private keys = new Set<string>();
@@ -391,7 +442,7 @@ export class ViceEngine {
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.82;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -405,15 +456,38 @@ export class ViceEngine {
     this.fogColor.setHex(tod.fog);
     this.scene.fog = new THREE.FogExp2(this.fogColor.getHex(), tod.fogDensity);
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.25, 2400);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.25, 2600);
 
-    // Environment Map calibrated for dark moody automotive clearcoat without over-bright ambient fill
+    // Procedural Coastal Sunset HDR-like Environment Map (sky + sun + ocean reflections for cars, gold & water)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.42;
+    const envScene = new THREE.Scene();
+    const envSky = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 24, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: `varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+          varying vec3 vPos;
+          void main() {
+            vec3 d = normalize(vPos);
+            vec3 col = d.y > 0.0
+              ? mix(vec3(0.98, 0.56, 0.42), vec3(0.11, 0.22, 0.48), pow(d.y, 0.55))
+              : mix(vec3(0.16, 0.28, 0.38), vec3(0.03, 0.08, 0.14), clamp(-d.y, 0.0, 1.0));
+            float sun = pow(max(dot(d, normalize(vec3(0.8, 0.25, -0.45))), 0.0), 18.0);
+            col += vec3(1.8, 1.15, 0.55) * sun;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    );
+    envScene.add(envSky);
+    this.scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+    this.scene.environmentIntensity = 0.92;
+    envSky.geometry.dispose();
+    (envSky.material as THREE.Material).dispose();
     pmrem.dispose();
 
-    // Lighting Rig
+    // 3-Point Coastal Lighting Rig (Hemisphere + Key Sun + Cool Rim Fill)
     this.hemiLight = new THREE.HemisphereLight(tod.hemiSky, tod.hemiGround, tod.hemiIntensity);
     this.scene.add(this.hemiLight);
 
@@ -423,17 +497,22 @@ export class ViceEngine {
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 2048;
     this.sunLight.shadow.mapSize.height = 2048;
-    const d = 72; // Tighter shadow frustum tracking player for crisp shadows
+    const d = 76;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 360;
+    this.sunLight.shadow.camera.far = 380;
     this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(tod.rimColor, tod.rimIntensity);
+    this.rimLight.position.set(-120, 64, 110);
+    this.rimLight.castShadow = false;
+    this.scene.add(this.rimLight);
 
     // Muzzle Flash PointLight
     this.muzzleLight = new THREE.PointLight(0xfef08a, 0, 14, 2);
@@ -447,9 +526,11 @@ export class ViceEngine {
     // Player Character
     this.rebuildPlayerRig();
 
-    // Vehicles & Peds
+    // Vehicles, Peds, Rival Treasure Hunters & Live Treasure Chat
     this.spawnInitialVehicles();
     this.spawnInitialPeds();
+    this.spawnInitialHunters();
+    this.seedInitialChat();
 
     // Mission Beacon Ring
     this.missionBeacon = new THREE.Group();
@@ -472,15 +553,15 @@ export class ViceEngine {
     this.missionBeacon.visible = false;
     this.scene.add(this.missionBeacon);
 
-    // Hardware Post-Processing (Calibrated Subtle Bloom + Lens Vignette + ACES Output)
+    // Hardware Post-Processing (Calibrated Bloom + Lens Vignette + ACES Output)
     if (!this.isSoftwareGl) {
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(Math.floor(width / 2), Math.floor(height / 2)),
         tod.bloomStrength,
-        0.35,
-        0.96
+        0.4,
+        0.92
       );
       composer.addPass(bloom);
       composer.addPass(new ShaderPass(CinematicLensShader));
@@ -496,7 +577,7 @@ export class ViceEngine {
       this.scene.remove(this.playerRig.group);
     }
     this.playerRig = createCharacterMesh(this.playerCharacter, this.textures.contactShadow);
-    setRigWeapon(this.playerRig, this.currentWeapon);
+    setRigWeapon(this.playerRig, this.started ? this.currentWeapon : null);
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.playerRig.group.rotation.y = this.playerHeading;
     this.playerRig.group.visible = !this.activeVehicle;
@@ -618,16 +699,19 @@ export class ViceEngine {
     this.spawnVehicle('suv', 120, 42, -Math.PI / 2, 0x94a3b8, 'none', false);
     this.spawnVehicle('police', 16, 28, 0, 0x0f172a, 'none', false);
 
-    // Hijackable Speedboats moored at Marina Pier, cruising offshore, and docked at Key Leonida Island
+    // Hijackable Speedboats moored at Marina Pier, offshore, Key Leonida & Isla Cayo Leonida
     this.spawnVehicle('boat', 189.8, 42, Math.PI / 2, 0xe11d48, 'none', true, -0.18);
+    this.spawnVehicle('boat', 192.5, 56, Math.PI * 0.72, 0xf59e0b, 'none', true, -0.18);
     this.spawnVehicle('boat', 164, 51.6, Math.PI / 2, 0x0284c7, 'npc', false, -0.18);
     this.spawnVehicle('boat', 265, -25, 0, 0xf59e0b, 'npc', false, -0.18);
     this.spawnVehicle('boat', 578, -120, -Math.PI / 2, 0x10b981, 'none', true, -0.18);
+    this.spawnVehicle('boat', 836, 220, -Math.PI / 2, 0x8b5cf6, 'none', true, -0.18);
 
-    // Hijackable Planes: Vice Beach Airstrip, Marina Pier Dodo Seaplane, Sky Patrol, and Island Airstrip
+    // Hijackable Planes: Vice Beach Airstrip, Marina Pier Seaplane, Sky Patrol, Key Leonida & Isla Cayo Runway
     this.spawnVehicle('plane', 108, -168, 0, 0xe11d48, 'npc', true, 0.14);
     this.spawnVehicle('plane', 168, 22, Math.PI / 2, 0x0284c7, 'none', true, -0.18);
     this.spawnVehicle('plane', 714, -148, -Math.PI / 2, 0xf59e0b, 'none', true, 1.02);
+    this.spawnVehicle('plane', 954, 175, -Math.PI / 2, 0x10b981, 'none', true, 1.13);
     this.spawnVehicle('plane', 150, -45, Math.PI / 2, 0x0f766e, 'npc', false, 34);
 
     // Hidden 295 MPH Prototype Hypercar inside the Northwest Black-Site Vault
@@ -660,6 +744,10 @@ export class ViceEngine {
         i * 13 + 7
       );
       rig.group.position.set(sidewalkX, 0.16, z);
+      // Hide foreground boardwalk pedestrians during the title screen shot so the boardwalk stays clean
+      if (!this.started && sidewalkX > 80 && z > 15 && z < 95) {
+        rig.group.visible = false;
+      }
       this.scene.add(rig.group);
       const baseSpeed = 1.65 + (i % 5) * 0.22;
       this.peds.push({
@@ -683,6 +771,131 @@ export class ViceEngine {
         shootCooldown: 0,
       });
     }
+  }
+
+  private createHunterSkiffMesh(hullColor: number): THREE.Group {
+    const skiff = new THREE.Group();
+    const hull = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 0.42, 3.6),
+      new THREE.MeshPhysicalMaterial({ color: hullColor, roughness: 0.25, clearcoat: 0.85 })
+    );
+    hull.position.set(0, -0.06, 0.25);
+    hull.castShadow = true;
+    const bow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.75, 1.35, 4),
+      new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.28, clearcoat: 0.85 })
+    );
+    bow.rotation.x = Math.PI / 2;
+    bow.rotation.z = Math.PI / 4;
+    bow.scale.set(1.0, 1.0, 0.48);
+    bow.position.set(0, -0.04, 2.7);
+    const engine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.45, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 })
+    );
+    engine.position.set(0, 0.08, -1.65);
+    skiff.add(hull, bow, engine);
+    return skiff;
+  }
+
+  private spawnInitialHunters(): void {
+    const spot = this.world.treasureSpots[0];
+    const specs: {
+      name: string;
+      color: number;
+      x: number;
+      z: number;
+      state: HunterEntity['state'];
+    }[] = [
+      { name: 'Maya', color: 0xa855f7, x: 896, z: 236, state: 'seeking' },
+      { name: 'Mateo', color: 0xd97706, x: 965, z: 204, state: 'seeking' },
+      { name: 'Vex', color: 0x06b6d4, x: 420, z: 115, state: 'boating' },
+      { name: 'Elena', color: 0xec4899, x: 760, z: 155, state: 'boating' },
+    ];
+
+    specs.forEach((sp, idx) => {
+      const rig = createCharacterMesh('hunter', this.textures.contactShadow, sp.color, idx * 31 + 19);
+      setRigWeapon(rig, 'pistol');
+      const skiffMesh = this.createHunterSkiffMesh(sp.color);
+      skiffMesh.visible = sp.state === 'boating';
+      rig.group.add(skiffMesh);
+      const y = sp.state === 'boating' ? 0.14 : this.getGroundHeightAt(sp.x, sp.z, 0);
+      const heading = Math.atan2(spot.x - sp.x, spot.z - sp.z);
+      rig.group.position.set(sp.x, y, sp.z);
+      rig.group.rotation.y = heading;
+      this.scene.add(rig.group);
+
+      this.hunters.push({
+        id: this.nextEntityId++,
+        name: sp.name,
+        rig,
+        skiffMesh,
+        x: sp.x,
+        y,
+        z: sp.z,
+        heading,
+        health: 85,
+        alive: true,
+        respawnTimer: 0,
+        walkPhase: Math.random() * 6,
+        state: sp.state,
+        carryingLoot: false,
+        shootCooldown: 0.6,
+        chatterTimer: 9 + idx * 5,
+      });
+    });
+  }
+
+  private seedInitialChat(): void {
+    this.pushChatMessage('System', 'system', 'Gold Chest spotted on Isla Cayo Leonida (SE across the ocean)! Reach it before rival hunters.');
+    this.pushChatMessage('Maya', 'hunter', 'Spotted ancient ruins on Isla Cayo! Moving in toward the courtyard now.');
+    this.pushChatMessage('Vex', 'hunter', 'Taking a skiff east from Marina channel — $15,000 chest is mine.');
+  }
+
+  private pushChatMessage(sender: string, role: ChatMessage['role'], text: string): void {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    this.chatMessages.push({
+      id: this.nextChatId++,
+      sender,
+      role,
+      text,
+      time: `${hh}:${mm}`,
+    });
+    if (this.chatMessages.length > 36) {
+      this.chatMessages.shift();
+    }
+    this.pushHud(true);
+  }
+
+  public sendChatMessage(rawText: string): void {
+    const clean = rawText.trim().slice(0, 140);
+    if (!clean) return;
+    const playerName = this.playerCharacter === 'lucia' ? 'Lucia' : 'Jason';
+    this.pushChatMessage(playerName, 'player', clean);
+
+    const lower = clean.toLowerCase();
+    const spot = this.world.treasureSpots[this.treasureSpotIdx];
+    const responder = this.hunters.find((h) => h.alive) ?? this.hunters[0];
+    if (!responder) return;
+
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      let reply = `Eyes on the gold at ${spot.islandName} — see you at the ruins.`;
+      if (lower.includes('where') || lower.includes('chest') || lower.includes('treasure') || lower.includes('island')) {
+        reply = this.treasureOpened
+          ? `Chest already got cracked! Next drop lands soon on the islands.`
+          : `Beacon says the chest is at ${spot.label} (${Math.round(spot.x)}, ${Math.round(spot.z)}).`;
+      } else if (lower.includes('boat') || lower.includes('plane') || lower.includes('ride')) {
+        reply = `Grab a speedboat at Marina Pier or Dodo plane off Vice Beach runway and head SE!`;
+      } else if (lower.includes('hi') || lower.includes('hey') || lower.includes('yo') || lower.includes('hello')) {
+        reply = `Watch your back out here — everyone in Leonida wants that $15,000 chest.`;
+      } else if (lower.includes('mine') || lower.includes('back off') || lower.includes('win')) {
+        reply = `We'll see who unlocks it first. Beat me to ${spot.islandName} if you can!`;
+      }
+      this.pushChatMessage(responder.name, 'hunter', reply);
+    }, 650);
   }
 
   private bindEvents(): void {
@@ -870,6 +1083,10 @@ export class ViceEngine {
     if (character) this.setCharacter(character);
     this.started = true;
     this.paused = false;
+    setRigWeapon(this.playerRig, this.currentWeapon);
+    for (const ped of this.peds) {
+      if (ped.alive) ped.rig.group.visible = true;
+    }
     this.audio.init();
     if (this.mouseLockEnabled) {
       this.requestPointerLock();
@@ -910,13 +1127,13 @@ export class ViceEngine {
       this.activeVehicle.occupiedBy = 'none';
       this.activeVehicle = null;
     }
-    this.playerX = 76;
-    this.playerY = 0;
-    this.playerZ = 65;
+    this.playerX = 65.2;
+    this.playerY = 0.16;
+    this.playerZ = 60.0;
     this.playerVy = 0;
-    this.playerHeading = Math.PI;
+    this.playerHeading = Math.PI * 0.94;
     this.playerRig.group.visible = true;
-    this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
 
     this.vehicles = this.vehicles.filter((v) => {
       if (v.occupiedBy === 'police') {
@@ -962,16 +1179,25 @@ export class ViceEngine {
     this.sunLight.color.setHex(preset.sunColor);
     this.sunLight.intensity = preset.sunIntensity;
     this.sunOffset.set(...preset.sunPos);
+    if (this.rimLight) {
+      this.rimLight.color.setHex(preset.rimColor);
+      this.rimLight.intensity = preset.rimIntensity;
+    }
     this.hemiLight.color.setHex(preset.hemiSky);
     this.hemiLight.groundColor.setHex(preset.hemiGround);
     this.hemiLight.intensity = preset.hemiIntensity;
 
-    // Sky Dome Shader Uniforms
+    // Sky Dome & Ocean Shader Uniforms
     this.world.skyDomeMat.uniforms.uTopColor.value.setHex(preset.skyTop);
     this.world.skyDomeMat.uniforms.uHorizonColor.value.setHex(preset.skyHorizon);
     this.world.skyDomeMat.uniforms.uSunColor.value.setHex(preset.sunColor);
     this.world.skyDomeMat.uniforms.uSunDir.value.set(...preset.sunPos).normalize();
     this.world.skyDomeMat.uniforms.uStarStrength.value = preset.starStrength;
+
+    this.world.oceanUniforms.uSunDir.value.set(...preset.sunPos).normalize();
+    this.world.oceanUniforms.uSunColor.value.setHex(preset.sunColor);
+    this.world.oceanUniforms.uShallowColor.value.setHex(preset.oceanShallow);
+    this.world.oceanUniforms.uDeepColor.value.setHex(preset.oceanDeep);
 
     this.fogColor.setHex(preset.fog);
     (this.scene.fog as THREE.FogExp2).color.copy(this.fogColor);
@@ -1311,6 +1537,23 @@ export class ViceEngine {
         }
       }
 
+      let hitHunter: HunterEntity | null = null;
+      for (const h of this.hunters) {
+        if (!h.alive) continue;
+        const hx = h.x - originX;
+        const hz = h.z - originZ;
+        const proj = hx * _v2.x + hz * _v2.z;
+        if (proj > 0 && proj < hitDist) {
+          const perpSq = hx * hx + hz * hz - proj * proj;
+          if (perpSq < 0.8) {
+            hitDist = proj;
+            hitHunter = h;
+            hitPed = null;
+            hitWall = false;
+          }
+        }
+      }
+
       let hitVeh: VehicleEntity | null = null;
       for (const veh of this.vehicles) {
         if (veh.health <= 0) continue;
@@ -1323,6 +1566,7 @@ export class ViceEngine {
             hitDist = proj;
             hitVeh = veh;
             hitPed = null;
+            hitHunter = null;
             hitWall = false;
           }
         }
@@ -1343,6 +1587,7 @@ export class ViceEngine {
               hitDist = tHit;
               hitKnock = k;
               hitPed = null;
+              hitHunter = null;
               hitVeh = null;
               hitWall = false;
             }
@@ -1350,7 +1595,29 @@ export class ViceEngine {
         }
       }
 
-      if (hitPed) {
+      if (hitHunter) {
+        hitHunter.health -= spec.damage;
+        this.spawnBurst(hitHunter.x, hitHunter.y + 1.1, hitHunter.z, 0xef4444, 5);
+        if (hitHunter.health <= 0) {
+          hitHunter.alive = false;
+          hitHunter.respawnTimer = 26;
+          hitHunter.skiffMesh.visible = false;
+          hitHunter.rig.group.rotation.x = Math.PI / 2;
+          hitHunter.rig.group.position.y = Math.max(0.25, hitHunter.y + 0.25);
+          if (hitHunter.carryingLoot) {
+            hitHunter.carryingLoot = false;
+            this.cash += 7500;
+            this.totalRespect += 450;
+            this.audio.playChime(true);
+            this.showToast(`Recovered Treasure Loot from ${hitHunter.name}! +$7,500`, 'emerald');
+            this.pushChatMessage('System', 'system', `${hitHunter.name} dropped the stolen treasure! Loot recovered (+$7,500).`);
+          } else {
+            this.cash += 450;
+            this.totalRespect += 60;
+            this.showToast(`Took out rival hunter ${hitHunter.name} (+$450)`, 'amber');
+          }
+        }
+      } else if (hitPed) {
         hitPed.health -= spec.damage;
         this.spawnBurst(hitPed.x, 1.2, hitPed.z, 0xef4444, 5);
         if (hitPed.health <= 0) {
@@ -1590,7 +1857,10 @@ export class ViceEngine {
           this.updatePlayer(dt);
           this.updateVehicles(dt);
           this.updatePeds(dt);
+          this.updateTreasureAndHunters(dt);
           this.updateWantedAndMissions(dt);
+        } else if (!this.started) {
+          animateCharacterRig(this.playerRig, 0, 0, { idleTime: this.elapsed });
         }
         this.updateEffects(dt);
         this.updateCamera(dt);
@@ -1650,16 +1920,8 @@ export class ViceEngine {
     // 1. Sky clouds & star twinkle
     this.world.skyDomeMat.uniforms.uTime.value = time;
 
-    // 2. Ocean waves + scrolling surface ripples
-    const pos = this.world.oceanMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const base = this.world.oceanBaseY;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const wave = Math.sin(x * 0.08 + time * 1.8) * 0.24 + Math.cos(z * 0.06 + time * 1.3) * 0.18;
-      pos.setY(i, base[i] + wave);
-    }
-    pos.needsUpdate = true;
+    // 2. GPU Ocean waves + scrolling surface ripples
+    this.world.oceanUniforms.uTime.value = time;
     this.textures.oceanNormal.offset.x = (time * 0.025) % 1;
     this.textures.oceanNormal.offset.y = (time * 0.015) % 1;
 
@@ -1676,6 +1938,16 @@ export class ViceEngine {
     this.world.trafficSignals.nsRedMat.emissiveIntensity = nsGreen ? 0 : 2.6;
     this.world.trafficSignals.ewGreenMat.emissiveIntensity = nsGreen ? 0 : 2.6;
     this.world.trafficSignals.ewRedMat.emissiveIntensity = nsGreen ? 2.6 : 0;
+
+    // 5. Real 3D Treasure Chest shimmer & hinged lid animation
+    const tc = this.world.treasureChest;
+    const targetOpen = this.treasureOpened ? 1 : 0;
+    this.treasureOpenProgress = THREE.MathUtils.damp(this.treasureOpenProgress, targetOpen, 7, dt);
+    tc.lidGroup.rotation.x = -this.treasureOpenProgress * 1.72;
+    tc.haloMesh.rotation.z += dt * 1.4;
+    tc.haloMesh.position.y = 0.26 + Math.sin(time * 2.8) * 0.07;
+    tc.beamMesh.visible = !this.treasureOpened;
+    tc.glowLight.intensity = this.treasureOpened ? 14 : 7.5 + Math.sin(time * 3.4) * 2.2;
 
     // Muzzle light decay
     if (this.muzzleLightTimer > 0) {
@@ -2715,13 +2987,24 @@ export class ViceEngine {
       }
     }
 
-    // Key Leonida Distant Island Discovery Milestone
-    if (!this.discoveredIsland && this.isOnIsland(this.playerX, this.playerZ) && this.playerY < 8) {
-      this.discoveredIsland = true;
-      this.cash += 5000;
-      this.totalRespect += 750;
-      this.audio.playChime(true);
-      this.showToast('DISCOVERED: Key Leonida Island! +$5,000 & +750 Respect', 'emerald');
+    // Island Discovery Milestones (Key Leonida & Isla Cayo Leonida)
+    const curIsland = this.getIslandAt(this.playerX, this.playerZ);
+    if (curIsland && this.playerY < 8) {
+      if (curIsland.name === 'Key Leonida Island' && !this.discoveredIsland) {
+        this.discoveredIsland = true;
+        this.cash += 5000;
+        this.totalRespect += 750;
+        this.audio.playChime(true);
+        this.showToast('DISCOVERED: Key Leonida Island! +$5,000 & +750 Respect', 'emerald');
+        this.pushChatMessage('System', 'system', 'Charted Key Leonida Island (+$5,000).');
+      } else if (curIsland.name === 'Isla Cayo Leonida' && !this.discoveredCayoIsland) {
+        this.discoveredCayoIsland = true;
+        this.cash += 5500;
+        this.totalRespect += 850;
+        this.audio.playChime(true);
+        this.showToast('DISCOVERED: Isla Cayo Leonida! +$5,500 & +850 Respect', 'emerald');
+        this.pushChatMessage('System', 'system', 'Charted Isla Cayo Leonida! Watch out for rival treasure hunters.');
+      }
     }
 
     // Progressive hints guiding players toward the hidden hypercar
@@ -2744,6 +3027,179 @@ export class ViceEngine {
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toast = null;
+    }
+  }
+
+  private updateTreasureAndHunters(dt: number): void {
+    const spot = this.world.treasureSpots[this.treasureSpotIdx];
+
+    // Respawn / relocate treasure chest after being claimed
+    if (this.treasureOpened) {
+      this.treasureRespawnTimer -= dt;
+      if (this.treasureRespawnTimer <= 0) {
+        this.treasureSpotIdx = (this.treasureSpotIdx + 1) % this.world.treasureSpots.length;
+        const nextSpot = this.world.treasureSpots[this.treasureSpotIdx];
+        this.treasureOpened = false;
+        this.treasureHolder = null;
+        this.world.treasureChest.group.position.set(nextSpot.x, nextSpot.y, nextSpot.z);
+        for (const h of this.hunters) {
+          h.carryingLoot = false;
+          if (h.alive) {
+            h.state = this.isOnLand(h.x, h.z) ? 'seeking' : 'boating';
+            h.skiffMesh.visible = h.state === 'boating';
+          }
+        }
+        this.showToast(`New Treasure Chest sighted at ${nextSpot.label}!`, 'amber');
+        this.pushChatMessage('System', 'system', `New Gold Treasure Chest spotted at ${nextSpot.label}!`);
+      }
+    } else {
+      // Check if player walks up to open the real 3D Treasure Chest
+      const distPlayer = Math.hypot(this.playerX - spot.x, this.playerZ - spot.z);
+      if (distPlayer < 3.4 && Math.abs(this.playerY - spot.y) < 3.2 && !this.activeVehicle) {
+        this.treasureOpened = true;
+        this.treasureHolder = this.playerCharacter === 'lucia' ? 'Lucia' : 'Jason';
+        this.treasureRespawnTimer = 34;
+        this.cash += 15000;
+        this.totalRespect += 1000;
+        this.audio.playChime(true);
+        this.spawnBurst(spot.x, spot.y + 0.9, spot.z, 0xfde047, 18);
+        this.spawnBurst(spot.x, spot.y + 1.2, spot.z, 0x10b981, 10);
+        this.showToast('TREASURE CHEST UNLOCKED! +$15,000 & +1,000 Respect', 'emerald');
+        this.pushChatMessage('System', 'system', `${this.treasureHolder} cracked the Gold Chest at ${spot.label}! (+$15,000)`);
+      }
+    }
+
+    // Update 4 Rival AI Treasure Hunters racing via skiffs and on foot
+    for (const h of this.hunters) {
+      if (!h.alive) {
+        h.respawnTimer -= dt;
+        if (h.respawnTimer <= 0) {
+          const spawnIsl = this.world.islands[1];
+          h.alive = true;
+          h.health = 85;
+          h.carryingLoot = false;
+          h.x = spawnIsl.x - 102;
+          h.z = spawnIsl.z + (h.id % 2 === 0 ? -36 : 36);
+          h.y = 0.14;
+          h.state = 'boating';
+          h.skiffMesh.visible = true;
+          h.rig.group.rotation.x = 0;
+        }
+        continue;
+      }
+
+      // Knocked down if rammed by player's fast car
+      if (this.activeVehicle && Math.abs(this.activeVehicle.speed) > 9 && this.activeVehicle.kind !== 'plane') {
+        const dSq = (h.x - this.activeVehicle.x) ** 2 + (h.z - this.activeVehicle.z) ** 2;
+        if (dSq < 2.4 * 2.4 && Math.abs(h.y - this.activeVehicle.y) < 2.2) {
+          h.alive = false;
+          h.respawnTimer = 26;
+          h.skiffMesh.visible = false;
+          h.rig.group.rotation.x = Math.PI / 2;
+          h.rig.group.position.y = Math.max(0.25, h.y + 0.25);
+          this.spawnBurst(h.x, h.y + 1.0, h.z, 0xef4444, 6);
+          this.audio.playImpact(1.1);
+          if (h.carryingLoot) {
+            h.carryingLoot = false;
+            this.cash += 7500;
+            this.showToast(`Recovered Treasure Loot from ${h.name}! +$7,500`, 'emerald');
+            this.pushChatMessage('System', 'system', `${h.name} was knocked down — recovered $7,500 loot!`);
+          }
+          continue;
+        }
+      }
+
+      const targetX = h.carryingLoot ? 844 : spot.x;
+      const targetZ = h.carryingLoot ? 220 : spot.z;
+      const dx = targetX - h.x;
+      const dz = targetZ - h.z;
+      const dist = Math.hypot(dx, dz) || 0.001;
+      const onDryLand = this.isOnLand(h.x, h.z);
+
+      if (!onDryLand) {
+        h.state = 'boating';
+        h.skiffMesh.visible = true;
+        const desiredAngle = Math.atan2(dx, dz);
+        const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
+        h.heading += diff * Math.min(1, dt * 3.5);
+        const boatSpd = 17.5;
+        h.x += Math.sin(h.heading) * boatSpd * dt;
+        h.z += Math.cos(h.heading) * boatSpd * dt;
+        h.y = 0.08 + Math.sin(this.elapsed * 2.2 + h.id) * 0.1;
+        animateCharacterRig(h.rig, 0, 0, { idleTime: this.elapsed, seed: h.id });
+      } else {
+        h.state = h.carryingLoot ? 'fleeing_loot' : 'seeking';
+        h.skiffMesh.visible = false;
+
+        const distPlayer = Math.hypot(this.playerX - h.x, this.playerZ - h.z);
+        if (distPlayer < 16 && !this.activeVehicle) {
+          // Aim and warn/engage if player contests the island chest closely
+          h.shootCooldown -= dt;
+          if (h.shootCooldown <= 0) {
+            h.shootCooldown = 1.65;
+            if (Math.random() < 0.45) {
+              this.takeDamage(5);
+            }
+          }
+        }
+
+        if (dist > 1.8) {
+          const desiredAngle = Math.atan2(dx, dz);
+          const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
+          h.heading += diff * Math.min(1, dt * 5.0);
+          const footSpd = h.carryingLoot ? 5.2 : 4.2;
+          const nx = h.x + Math.sin(h.heading) * footSpd * dt;
+          const nz = h.z + Math.cos(h.heading) * footSpd * dt;
+          const res = this.resolveCollisions(nx, nz, 0.48, h.y);
+          if (res.collided) {
+            h.heading += 0.85;
+          }
+          h.x = res.x;
+          h.z = res.z;
+          h.walkPhase += dt * 9.5;
+          animateCharacterRig(h.rig, h.walkPhase, 0.85, {
+            aiming: distPlayer < 16,
+            gunStance: distPlayer < 22,
+            weapon: 'pistol',
+            seed: h.id,
+          });
+        } else {
+          animateCharacterRig(h.rig, 0, 0, {
+            aiming: distPlayer < 16,
+            gunStance: true,
+            weapon: 'pistol',
+            seed: h.id,
+          });
+          if (!this.treasureOpened && !h.carryingLoot) {
+            this.treasureOpened = true;
+            this.treasureHolder = h.name;
+            this.treasureRespawnTimer = 40;
+            h.carryingLoot = true;
+            h.state = 'fleeing_loot';
+            this.spawnBurst(spot.x, spot.y + 0.9, spot.z, 0xfbbf24, 14);
+            this.showToast(`${h.name} opened the Treasure Chest first! Stop them for $7,500 bounty!`, 'pink');
+            this.pushChatMessage(h.name, 'hunter', `Got the chest at ${spot.label}! Catch me if you can!`);
+          }
+        }
+        h.y = Math.max(0.16, this.getGroundHeightAt(h.x, h.z, h.y));
+      }
+
+      // Occasional live hunter radio chatter
+      h.chatterTimer -= dt;
+      if (h.chatterTimer <= 0) {
+        h.chatterTimer = 26 + Math.random() * 18;
+        if (!this.treasureOpened && Math.random() < 0.65) {
+          const lines = [
+            `Closing in on ${spot.islandName} — treasure beacon is bright!`,
+            `Watch the reefs around ${spot.islandName}, taking the fast route!`,
+            `Almost at ${spot.label}! Who's racing me for the $15k gold?`,
+          ];
+          this.pushChatMessage(h.name, 'hunter', lines[Math.floor(Math.random() * lines.length)]);
+        }
+      }
+
+      h.rig.group.position.set(h.x, h.y, h.z);
+      h.rig.group.rotation.y = h.heading;
     }
   }
 
@@ -2775,12 +3231,18 @@ export class ViceEngine {
     }
   }
 
+  private getIslandAt(x: number, z: number) {
+    for (const isl of this.world.islands) {
+      const normSq = ((x - isl.x) / isl.radiusX) ** 2 + ((z - isl.z) / isl.radiusZ) ** 2;
+      const dock = isl.dockBounds;
+      const onDock = x >= dock.minX && x <= dock.maxX && z >= dock.minZ && z <= dock.maxZ;
+      if (normSq <= 1.0 || onDock) return isl;
+    }
+    return null;
+  }
+
   private isOnIsland(x: number, z: number): boolean {
-    const isl = this.world.island;
-    const normSq = ((x - isl.x) / isl.radiusX) ** 2 + ((z - isl.z) / isl.radiusZ) ** 2;
-    const dock = isl.dockBounds;
-    const onDock = x >= dock.minX && x <= dock.maxX && z >= dock.minZ && z <= dock.maxZ;
-    return normSq <= 1.0 || onDock;
+    return this.getIslandAt(x, z) !== null;
   }
 
   private isOnMainland(x: number, z: number): boolean {
@@ -2807,20 +3269,21 @@ export class ViceEngine {
       }
     }
 
-    // Key Leonida Island terrain plateau, dock & airstrip
-    const isl = this.world.island;
-    const d = isl.dockBounds;
-    if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
-      groundY = Math.max(groundY, d.topY);
-    }
-    const normR = Math.hypot((x - isl.x) / isl.radiusX, (z - isl.z) / isl.radiusZ);
-    if (normR <= 1.0) {
-      const h = normR < 0.78 ? isl.groundY : THREE.MathUtils.lerp(isl.groundY, 0.12, (normR - 0.78) / 0.22);
-      groundY = Math.max(groundY, h);
-    }
-    const air = isl.airstripBounds;
-    if (x >= air.minX && x <= air.maxX && z >= air.minZ && z <= air.maxZ) {
-      groundY = Math.max(groundY, air.topY);
+    // All Offshore Islands (Key Leonida & Isla Cayo Leonida) terrain plateau, docks & airstrips
+    for (const isl of this.world.islands) {
+      const d = isl.dockBounds;
+      if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
+        groundY = Math.max(groundY, d.topY);
+      }
+      const normR = Math.hypot((x - isl.x) / isl.radiusX, (z - isl.z) / isl.radiusZ);
+      if (normR <= 1.0) {
+        const h = normR < 0.78 ? isl.groundY : THREE.MathUtils.lerp(isl.groundY, 0.12, (normR - 0.78) / 0.22);
+        groundY = Math.max(groundY, h);
+      }
+      const air = isl.airstripBounds;
+      if (x >= air.minX && x <= air.maxX && z >= air.minZ && z <= air.maxZ) {
+        groundY = Math.max(groundY, air.topY);
+      }
     }
 
     // Vice Beach Mainland Airstrip
@@ -2969,17 +3432,18 @@ export class ViceEngine {
 
     const pier = this.world.pierBounds;
     const onPierCorridor = rz >= pier.minZ && rz <= pier.maxZ && rx >= pier.minX - 2;
-    const isl = this.world.island;
 
     if (mode === 'car') {
       // Cars cannot drive onto open ocean floor off piers/islands
-      const inIsland = ((rx - isl.x) / (isl.radiusX + 1)) ** 2 + ((rz - isl.z) / (isl.radiusZ + 1)) ** 2 <= 1;
-      if (!inIsland && !onPierCorridor && rx > this.world.shorelineX - radius) {
+      const inAnyIsland = this.world.islands.some(
+        (isl) => ((rx - isl.x) / (isl.radiusX + 1)) ** 2 + ((rz - isl.z) / (isl.radiusZ + 1)) ** 2 <= 1
+      );
+      if (!inAnyIsland && !onPierCorridor && rx > this.world.shorelineX - radius) {
         rx = this.world.shorelineX - radius;
         recordHit(-1, 0);
       }
     } else if (mode === 'boat') {
-      // Boats stay in deep water outside mainland shoreline & island beaches & piers
+      // Boats stay in deep water outside mainland shoreline & all island beaches & piers
       if (rx < this.world.shorelineX + radius + 1.4 && rz > -210 && rz < 170) {
         rx = this.world.shorelineX + radius + 1.4;
         recordHit(1, 0);
@@ -3000,32 +3464,34 @@ export class ViceEngine {
           recordHit(0, 1);
         }
       }
-      // Keep boats outside Key Leonida Island shore & west dock
-      const dock = isl.dockBounds;
-      if (rx > dock.minX - radius - 0.8 && rx < dock.maxX && rz > dock.minZ - radius - 0.6 && rz < dock.maxZ + radius + 0.6) {
-        const dFront = Math.abs(rx - (dock.minX - radius - 0.8));
-        const dN = Math.abs(rz - (dock.minZ - radius - 0.6));
-        const dS = Math.abs(dock.maxZ + radius + 0.6 - rz);
-        if (dFront <= dN && dFront <= dS) {
-          rx = dock.minX - radius - 0.8;
-          recordHit(-1, 0);
-        } else if (dN < dS) {
-          rz = dock.minZ - radius - 0.6;
-          recordHit(0, -1);
-        } else {
-          rz = dock.maxZ + radius + 0.6;
-          recordHit(0, 1);
+      // Keep boats outside both offshore island shores & west docks
+      for (const isl of this.world.islands) {
+        const dock = isl.dockBounds;
+        if (rx > dock.minX - radius - 0.8 && rx < dock.maxX && rz > dock.minZ - radius - 0.6 && rz < dock.maxZ + radius + 0.6) {
+          const dFront = Math.abs(rx - (dock.minX - radius - 0.8));
+          const dN = Math.abs(rz - (dock.minZ - radius - 0.6));
+          const dS = Math.abs(dock.maxZ + radius + 0.6 - rz);
+          if (dFront <= dN && dFront <= dS) {
+            rx = dock.minX - radius - 0.8;
+            recordHit(-1, 0);
+          } else if (dN < dS) {
+            rz = dock.minZ - radius - 0.6;
+            recordHit(0, -1);
+          } else {
+            rz = dock.maxZ + radius + 0.6;
+            recordHit(0, 1);
+          }
         }
-      }
-      const ex = (rx - isl.x) / (isl.radiusX + radius + 1.2);
-      const ez = (rz - isl.z) / (isl.radiusZ + radius + 1.2);
-      const eMag = Math.hypot(ex, ez);
-      if (eMag < 1.0 && eMag > 1e-4) {
-        const nx = ex / eMag;
-        const nz = ez / eMag;
-        rx = isl.x + nx * (isl.radiusX + radius + 1.2);
-        rz = isl.z + nz * (isl.radiusZ + radius + 1.2);
-        recordHit(nx, nz);
+        const ex = (rx - isl.x) / (isl.radiusX + radius + 1.2);
+        const ez = (rz - isl.z) / (isl.radiusZ + radius + 1.2);
+        const eMag = Math.hypot(ex, ez);
+        if (eMag < 1.0 && eMag > 1e-4) {
+          const nx = ex / eMag;
+          const nz = ez / eMag;
+          rx = isl.x + nx * (isl.radiusX + radius + 1.2);
+          rz = isl.z + nz * (isl.radiusZ + radius + 1.2);
+          recordHit(nx, nz);
+        }
       }
     }
 
@@ -3268,11 +3734,11 @@ export class ViceEngine {
 
   private updateCamera(dt: number): void {
     if (!this.started) {
-      const angle = this.elapsed * 0.22;
-      const cx = 74 + Math.sin(angle) * 18;
-      const cz = 54 + Math.cos(angle) * 18;
-      this.camera.position.set(cx, 6.2, cz);
-      this.camera.lookAt(74, 1.8, 54);
+      // Lower cinematic angle looking down Ocean Drive toward the red sports car, red-shirt sidewalk character & open twilight horizon
+      const cx = 80.2 + Math.sin(this.elapsed * 0.22) * 1.4;
+      const cz = 76.5 + Math.cos(this.elapsed * 0.18) * 1.2;
+      this.camera.position.set(cx, 3.45, cz);
+      this.camera.lookAt(69.5, 2.25, 36.0);
       return;
     }
 
@@ -3411,7 +3877,8 @@ export class ViceEngine {
         this.playerZ <= z.maxZ
     );
     if (interior) return interior.name;
-    if (this.isOnIsland(this.playerX, this.playerZ)) return 'Key Leonida Island';
+    const isl = this.getIslandAt(this.playerX, this.playerZ);
+    if (isl) return isl.name;
     if (this.activeVehicle?.kind === 'plane' && this.playerY > 5) return 'Leonida Airspace';
     if (this.playerX > 188) return 'Atlantic Open Water';
     const mw = this.world.mainlandAirstrip;
@@ -3456,6 +3923,7 @@ export class ViceEngine {
       }
     }
 
+    const spot = this.world.treasureSpots[this.treasureSpotIdx];
     const blips: MinimapBlip[] = [];
     for (const v of this.vehicles) {
       if (v.health <= 0 || v === this.activeVehicle) continue;
@@ -3474,6 +3942,13 @@ export class ViceEngine {
         heading: v.heading,
       });
     }
+    if (!this.treasureOpened) {
+      blips.push({ x: spot.x, z: spot.z, type: 'treasure' });
+    }
+    for (const h of this.hunters) {
+      if (!h.alive) continue;
+      blips.push({ x: h.x, z: h.z, type: 'hunter', heading: h.heading });
+    }
     if (this.mission.active && this.mission.targetX !== null && this.mission.targetZ !== null) {
       blips.push({
         x: this.mission.targetX,
@@ -3481,6 +3956,10 @@ export class ViceEngine {
         type: 'mission',
       });
     }
+
+    const treasureStatus = this.treasureOpened
+      ? `Claimed by ${this.treasureHolder ?? 'Hunter'} · Next chest in ${Math.max(1, Math.ceil(this.treasureRespawnTimer))}s`
+      : `Chest Active: ${spot.islandName}`;
 
     const speedMph = this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 2.4) : 0;
     const altitudeM =
@@ -3531,6 +4010,9 @@ export class ViceEngine {
       totalRespect: this.totalRespect,
       discoveredHypercar: this.discoveredHypercar,
       discoveredIsland: this.discoveredIsland,
+      discoveredCayoIsland: this.discoveredCayoIsland,
+      treasureStatus,
+      chatMessages: [...this.chatMessages],
     });
   }
 

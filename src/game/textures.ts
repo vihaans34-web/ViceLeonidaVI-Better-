@@ -9,6 +9,10 @@ export interface ProceduralTextures {
   skyscraperNormal: THREE.CanvasTexture;
   artDeco: THREE.CanvasTexture;
   sand: THREE.CanvasTexture;
+  sandNormal: THREE.CanvasTexture;
+  grass: THREE.CanvasTexture;
+  grassNormal: THREE.CanvasTexture;
+  rockNormal: THREE.CanvasTexture;
   oceanNormal: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   chevronRamp: THREE.CanvasTexture;
@@ -270,21 +274,100 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const artDeco = configureTexture(decoCanvas, aniso, 1, 1, true);
 
-  // 5. Natural Damp/Dry Leonida Beach Sand
+  // 5. Natural Damp/Dry Leonida Beach Sand + Wind-Rippled Sand Normal Map
   const sandCanvas = document.createElement('canvas');
   sandCanvas.width = 256;
   sandCanvas.height = 256;
   const nctx = sandCanvas.getContext('2d')!;
-  nctx.fillStyle = '#aa8e65';
+  nctx.fillStyle = '#c2a678';
   nctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6000; i++) {
-    const shade = Math.random() > 0.5 ? '#967b55' : '#bca179';
+
+  const sandH = document.createElement('canvas');
+  sandH.width = 256;
+  sandH.height = 256;
+  const shHctx = sandH.getContext('2d')!;
+  const sHImg = shHctx.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const u = (x / 256) * Math.PI * 2;
+      const v = (y / 256) * Math.PI * 2;
+      const ripple = Math.sin(u * 6 + Math.sin(v * 2) * 1.4) * 0.25 + (Math.random() - 0.5) * 0.2 + 0.5;
+      const val = Math.max(0, Math.min(255, Math.round(ripple * 255)));
+      const idx = (y * 256 + x) * 4;
+      sHImg.data[idx] = val;
+      sHImg.data[idx + 1] = val;
+      sHImg.data[idx + 2] = val;
+      sHImg.data[idx + 3] = 255;
+    }
+  }
+  shHctx.putImageData(sHImg, 0, 0);
+
+  for (let i = 0; i < 8000; i++) {
+    const shade = Math.random() > 0.45 ? '#b39567' : '#d2b88c';
     nctx.fillStyle = shade;
     nctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
-  const sand = configureTexture(sandCanvas, aniso, 10, 24, true);
+  const sand = configureTexture(sandCanvas, aniso, 12, 24, true);
+  const sandNormal = configureTexture(heightToNormalCanvas(sandH, 1.8), aniso, 12, 24, false);
 
-  // 6. Procedural Ocean Ripple Normal Map (linear space)
+  // 5b. Tropical Island Foliage / Turf Albedo + Micro-Blade Normal Map
+  const grassCanvas = document.createElement('canvas');
+  grassCanvas.width = 256;
+  grassCanvas.height = 256;
+  const gctx = grassCanvas.getContext('2d')!;
+  gctx.fillStyle = '#255c32';
+  gctx.fillRect(0, 0, 256, 256);
+
+  const grassH = document.createElement('canvas');
+  grassH.width = 256;
+  grassH.height = 256;
+  const ghctx = grassH.getContext('2d')!;
+  ghctx.fillStyle = '#808080';
+  ghctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 9500; i++) {
+    const gx = Math.random() * 256;
+    const gy = Math.random() * 256;
+    const r = 24 + Math.floor(Math.random() * 26);
+    const g = 74 + Math.floor(Math.random() * 48);
+    const b = 34 + Math.floor(Math.random() * 26);
+    gctx.fillStyle = `rgb(${r},${g},${b})`;
+    gctx.fillRect(gx, gy, 2, 3);
+
+    const hv = 85 + Math.floor(Math.random() * 110);
+    ghctx.fillStyle = `rgb(${hv},${hv},${hv})`;
+    ghctx.fillRect(gx, gy, 2, 3);
+  }
+  const grass = configureTexture(grassCanvas, aniso, 12, 12, true);
+  const grassNormal = configureTexture(heightToNormalCanvas(grassH, 2.2), aniso, 12, 12, false);
+
+  // 5c. Limestone Cliff & Ancient Ruin Crag Normal Map
+  const rockH = document.createElement('canvas');
+  rockH.width = 256;
+  rockH.height = 256;
+  const rkhctx = rockH.getContext('2d')!;
+  const rkImg = rkhctx.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const u = (x / 256) * Math.PI * 2;
+      const v = (y / 256) * Math.PI * 2;
+      const strata =
+        Math.sin(v * 5 + Math.sin(u * 2) * 0.8) * 0.3 +
+        Math.cos(u * 7 - v * 3) * 0.22 +
+        (Math.random() - 0.5) * 0.18 +
+        0.5;
+      const val = Math.max(0, Math.min(255, Math.round(strata * 255)));
+      const idx = (y * 256 + x) * 4;
+      rkImg.data[idx] = val;
+      rkImg.data[idx + 1] = val;
+      rkImg.data[idx + 2] = val;
+      rkImg.data[idx + 3] = 255;
+    }
+  }
+  rkhctx.putImageData(rkImg, 0, 0);
+  const rockNormal = configureTexture(heightToNormalCanvas(rockH, 3.0), aniso, 4, 4, false);
+
+  // 6. Multi-Scale Procedural Ocean Ripple Normal Map (linear space)
   const oceanH = document.createElement('canvas');
   oceanH.width = 256;
   oceanH.height = 256;
@@ -295,9 +378,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const u = (x / 256) * Math.PI * 2;
       const v = (y / 256) * Math.PI * 2;
       const h =
-        Math.sin(u * 3 + v * 2) * 0.3 +
-        Math.cos(u * 5 - v * 4) * 0.25 +
-        Math.sin(u * 9 + v * 7) * 0.15 +
+        Math.sin(u * 3 + v * 2) * 0.26 +
+        Math.cos(u * 5 - v * 4) * 0.22 +
+        Math.sin(u * 9 + v * 7) * 0.14 +
+        Math.cos(u * 14 - v * 11) * 0.08 +
         0.5;
       const val = Math.max(0, Math.min(255, Math.round(h * 255)));
       const idx = (y * 256 + x) * 4;
@@ -308,7 +392,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     }
   }
   ohctx.putImageData(oImg, 0, 0);
-  const oceanNormal = configureTexture(heightToNormalCanvas(oceanH, 2.6), aniso, 12, 26, false);
+  const oceanNormal = configureTexture(heightToNormalCanvas(oceanH, 3.1), aniso, 18, 28, false);
 
   // 7. Soft Radial Contact Shadow
   const shadCanvas = document.createElement('canvas');
@@ -352,6 +436,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     skyscraperNormal,
     artDeco,
     sand,
+    sandNormal,
+    grass,
+    grassNormal,
+    rockNormal,
     oceanNormal,
     contactShadow,
     chevronRamp,
@@ -364,6 +452,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       skyscraperNormal.dispose();
       artDeco.dispose();
       sand.dispose();
+      sandNormal.dispose();
+      grass.dispose();
+      grassNormal.dispose();
+      rockNormal.dispose();
       oceanNormal.dispose();
       contactShadow.dispose();
       chevronRamp.dispose();

@@ -37,9 +37,9 @@ const INITIAL_HUD: HudSnapshot = {
   radio: 'wave103',
   muted: false,
   district: 'Ocean Drive Strip',
-  playerX: 76,
-  playerZ: 65,
-  playerHeading: Math.PI,
+  playerX: 65.2,
+  playerZ: 60.0,
+  playerHeading: Math.PI * 0.94,
   blips: [],
   mission: {
     active: false,
@@ -58,6 +58,9 @@ const INITIAL_HUD: HudSnapshot = {
   totalRespect: 0,
   discoveredHypercar: false,
   discoveredIsland: false,
+  discoveredCayoIsland: false,
+  treasureStatus: 'Chest Active: Isla Cayo Leonida',
+  chatMessages: [],
 };
 
 export default function App() {
