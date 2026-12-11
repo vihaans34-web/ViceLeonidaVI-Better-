@@ -1,0 +1,692 @@
+import React, { useState } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  DollarSign,
+  Flag,
+  Lock,
+  Mouse,
+  Pause,
+  Play,
+  Radio,
+  RotateCcw,
+  Shield,
+  Star,
+  Sun,
+  Unlock,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { ViceEngine } from '../game/engine';
+import {
+  CharacterId,
+  HudSnapshot,
+  MissionId,
+  WEAPONS,
+  WeaponId,
+} from '../game/types';
+import { Minimap } from './Minimap';
+
+interface GameHudProps {
+  hud: HudSnapshot;
+  engineRef: React.MutableRefObject<ViceEngine | null>;
+}
+
+const GIGS: { id: MissionId; title: string; reward: string; desc: string }[] = [
+  {
+    id: 'time_trial',
+    title: 'Ocean Drive Blitz',
+    reward: '$2,500',
+    desc: 'Hit 5 high-speed checkpoints across Vice Leonida before the timer runs out.',
+  },
+  {
+    id: 'cash_drop',
+    title: 'Cartel Cash Drop',
+    reward: '$3,000',
+    desc: 'Snatch 3 dropped cash briefcases in Downtown while dodging Vice PD.',
+  },
+  {
+    id: 'wanted_escape',
+    title: 'Heat Check',
+    reward: '$4,000',
+    desc: 'Survive an immediate 3-Star police pursuit and lose the patrol cars.',
+  },
+  {
+    id: 'stunt_jump',
+    title: 'Pier Air Show',
+    reward: '$2,200',
+    desc: 'Launch off 2 Stunt Ramps at high speed to earn stunt bonuses.',
+  },
+];
+
+export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
+  const [dockOpen, setDockOpen] = useState(true);
+  const [gigsOpen, setGigsOpen] = useState(false);
+  const [selectedChar, setSelectedChar] = useState<CharacterId>(hud.character);
+
+  const engine = engineRef.current;
+
+  // 1. Title / Launch Overlay
+  if (!hud.started) {
+    return (
+      <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/65 p-6">
+        <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-slate-950/90 p-8 shadow-2xl">
+          <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-5">
+            <div>
+              <p className="text-xs font-medium tracking-wider text-rose-400">
+                Leonida Coast · Open-World Action
+              </p>
+              <h1 className="font-display mt-1 text-4xl font-bold tracking-tight text-white sm:text-5xl">
+                VICE LEONIDA <span className="text-rose-500">VI</span>
+              </h1>
+            </div>
+            <div className="text-right text-xs text-slate-400">
+              <div>Ocean Drive</div>
+              <div>Interactive 3D Sandbox</div>
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <div className="text-xs font-medium text-slate-300 mb-3">Choose Protagonist</div>
+            <div className="grid grid-cols-2 gap-4">
+              {(['lucia', 'jason'] as CharacterId[]).map((char) => {
+                const active = selectedChar === char;
+                return (
+                  <button
+                    key={char}
+                    type="button"
+                    onClick={() => {
+                      setSelectedChar(char);
+                      engine?.setCharacter(char);
+                    }}
+                    className={`rounded-xl border p-4 text-left transition-colors ${
+                      active
+                        ? 'border-rose-500 bg-rose-500/15 text-white'
+                        : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="font-display text-lg font-bold capitalize">{char}</div>
+                    <div className="mt-1 text-xs text-slate-400">
+                      {char === 'lucia'
+                        ? 'Coral Jacket · Street Racer & Tactician'
+                        : 'Ocean Blue · Wheelman & Heavy Hitter'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300 sm:grid-cols-3">
+            <div>
+              <span className="font-mono-tabular font-bold text-white">WASD</span> Move / Drive
+            </div>
+            <div>
+              <span className="font-mono-tabular font-bold text-white">F / E</span> Enter / Hijack Car
+            </div>
+            <div>
+              <span className="font-mono-tabular font-bold text-white">SPACE</span> Jump / Drift
+            </div>
+            <div>
+              <span className="font-mono-tabular font-bold text-white">CLICK</span> Fire Weapon
+            </div>
+            <div>
+              <span className="font-mono-tabular font-bold text-white">1 / 2 / 3</span> Switch Guns
+            </div>
+            <div>
+              <span className="font-mono-tabular font-bold text-white">DRAG / L</span> Camera Look
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+            <div className="flex items-center gap-2.5 text-xs text-slate-300">
+              <Mouse className="h-4 w-4 text-sky-400 shrink-0" />
+              <span>
+                <strong className="text-white">Free Mouse Look</strong> — Move mouse to turn camera without clicking (<span className="font-mono-tabular text-slate-200">Esc</span> releases)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => engine?.toggleMouseLock()}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                hud.mouseLockEnabled
+                  ? 'border-sky-400 bg-sky-500 text-slate-950'
+                  : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              {hud.mouseLockEnabled ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              <span>{hud.mouseLockEnabled ? 'Mouse Lock: On' : 'Mouse Lock: Off'}</span>
+            </button>
+          </div>
+
+          <div className="mt-6 flex items-center justify-between gap-4">
+            <div className="text-xs text-slate-400">
+              Hijack boats at Marina Pier or planes at Vice Beach Airstrip to cross the Atlantic to Key Leonida Island, or hunt the cyan ? zone for the hidden 295 MPH hypercar.
+            </div>
+            <button
+              type="button"
+              onClick={() => engine?.startGame(selectedChar)}
+              className="whitespace-nowrap shrink-0 rounded-xl bg-rose-500 px-7 py-3.5 font-display text-base font-bold tracking-wide text-white transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
+            >
+              Enter Vice Leonida
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Wasted / Busted Screen
+  if (hud.wasted || hud.busted) {
+    return (
+      <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 p-6 text-center">
+        <h2
+          className={`font-display text-6xl font-bold tracking-widest sm:text-7xl ${
+            hud.wasted ? 'text-rose-500' : 'text-sky-400'
+          }`}
+        >
+          {hud.wasted ? 'WASTED' : 'BUSTED'}
+        </h2>
+        <p className="mt-3 max-w-md text-sm text-slate-300">
+          {hud.wasted
+            ? 'Vice Emergency Medics patched you up at Ocean View Hospital (-$250).'
+            : 'Vice PD confiscated your heat and released you on bail (-$250).'}
+        </p>
+        <button
+          type="button"
+          onClick={() => engine?.respawn()}
+          className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-display text-sm font-bold text-slate-950 transition-colors hover:bg-slate-200"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Respawn on Ocean Drive
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
+      {/* Center Reticle on Foot */}
+      {!hud.inVehicle && !hud.paused && (
+        <div className="pointer-events-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          <div className="h-3 w-3 rounded-full border-[1.5px] border-white/95 bg-transparent shadow-[0_0_4px_rgba(0,0,0,0.65)]" />
+        </div>
+      )}
+
+      {/* Pointer Lock Re-engage Hint */}
+      {hud.mouseLockEnabled && !hud.pointerLocked && !hud.paused && !gigsOpen && (
+        <div className="pointer-events-auto fixed left-1/2 top-4 z-20 -translate-x-1/2">
+          <button
+            type="button"
+            onClick={() => engine?.requestPointerLock()}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-sky-400/50 bg-slate-950/90 px-4 py-2 text-xs font-medium text-sky-300 shadow-lg hover:bg-slate-900"
+          >
+            <Mouse className="h-3.5 w-3.5" />
+            <span>Click view to lock mouse · Esc to release · L to disable</span>
+          </button>
+        </div>
+      )}
+
+      {/* TOP ROW: Mission Bar (Left/Center) + GTA Status Cluster (Right) */}
+      <div className="flex items-start justify-between gap-4">
+        {/* Top-Left: District & Active Mission Banner */}
+        <div className="flex flex-col gap-2 max-w-sm">
+          <div className="pointer-events-auto inline-flex items-center gap-3 self-start rounded-xl border border-white/10 bg-slate-950/85 px-3.5 py-2">
+            <span className="font-display text-sm font-bold tracking-wide text-white whitespace-nowrap">
+              {hud.district}
+            </span>
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <span className="text-xs text-slate-300 capitalize whitespace-nowrap">{hud.timeOfDay}</span>
+            <button
+              type="button"
+              onClick={() => engine?.togglePause()}
+              className="ml-1 rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+              title="Pause (P)"
+            >
+              {hud.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {hud.mission.active && (
+            <div className="pointer-events-auto rounded-xl border border-amber-500/40 bg-slate-950/90 px-4 py-3 shadow-lg">
+              <div className="flex items-center justify-between gap-3">
+                <div className="font-display text-sm font-bold text-amber-400">
+                  {hud.mission.title}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-tabular text-xs font-bold text-white">
+                    {Math.max(0, Math.ceil(hud.mission.timeLeft))}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => engine?.cancelMission()}
+                    className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                    title="Abort Gig"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-slate-300">{hud.mission.objective}</p>
+              <div className="mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-slate-400">
+                <span>
+                  Progress: {hud.mission.progress}/{hud.mission.total}
+                </span>
+                <span className="text-emerald-400">+${hud.mission.reward.toLocaleString()}</span>
+              </div>
+            </div>
+          )}
+
+          {hud.toast && (
+            <div
+              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg ${
+                hud.toast.accent === 'emerald'
+                  ? 'border-emerald-500/50 bg-slate-950/90 text-emerald-300'
+                  : hud.toast.accent === 'amber'
+                  ? 'border-amber-500/50 bg-slate-950/90 text-amber-300'
+                  : hud.toast.accent === 'cyan'
+                  ? 'border-sky-500/50 bg-slate-950/90 text-sky-300'
+                  : 'border-rose-500/50 bg-slate-950/90 text-rose-300'
+              }`}
+            >
+              {hud.toast.text}
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: GTA Cash, Wanted Stars & Weapon Readout */}
+        <div className="flex flex-col items-end gap-2">
+          <div className="rounded-xl border border-white/10 bg-slate-950/85 px-4 py-2.5 text-right shadow-lg">
+            <div className="flex items-center justify-end gap-1 font-mono-tabular text-2xl font-bold text-emerald-400">
+              <DollarSign className="h-5 w-5" />
+              <span>{hud.cash.toLocaleString()}</span>
+            </div>
+
+            {/* Wanted Stars */}
+            <div className="mt-1.5 flex items-center justify-end gap-1">
+              {[1, 2, 3, 4, 5].map((s) => {
+                const active = s <= hud.wantedLevel;
+                return (
+                  <Star
+                    key={s}
+                    className={`h-4 w-4 ${
+                      active ? 'fill-amber-400 text-amber-400' : 'text-slate-700'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+
+            {hud.wantedLevel > 0 && (
+              <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px] font-medium text-rose-400">
+                <span>{hud.wantedCooldown > 0 ? 'Evading Police' : 'Vice PD Pursuit'}</span>
+                {hud.wantedCooldown > 0 && (
+                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full bg-sky-400 transition-all"
+                      style={{ width: `${Math.round(hud.wantedCooldown * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-2 flex items-center justify-end gap-2 border-t border-white/10 pt-2 text-xs text-slate-300">
+              <Crosshair className="h-3.5 w-3.5 text-rose-400" />
+              <span className="whitespace-nowrap">{WEAPONS[hud.weapon].name}</span>
+              <span className="text-slate-600" aria-hidden="true">/</span>
+              <span className="font-mono-tabular font-bold text-white">
+                {hud.ammo[hud.weapon]}/{WEAPONS[hud.weapon].ammoCapacity}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Vehicle Entry Prompt */}
+      {hud.nearVehiclePrompt && (
+        <div className="pointer-events-auto self-center">
+          <button
+            type="button"
+            onClick={() => engine?.triggerActionEnterExit()}
+            className="rounded-xl border border-amber-400/50 bg-slate-950/90 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg hover:bg-slate-900"
+          >
+            {hud.nearVehiclePrompt}
+          </button>
+        </div>
+      )}
+
+      {/* Pause Modal */}
+      {hud.paused && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-6">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-950 p-6 text-center shadow-2xl">
+            <h2 className="font-display text-3xl font-bold text-white">GAME PAUSED</h2>
+            <p className="mt-2 text-xs text-slate-400">
+              Respect: {hud.totalRespect.toLocaleString()} · Stunts Landed: {hud.stuntsCount}
+            </p>
+            <div className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200">
+              {hud.discoveredIsland
+                ? 'Key Leonida Island Charted — Villa & $1,500 Stash East of Vice Beach.'
+                : 'Follow the KEY compass marker east across the ocean by boat or seaplane to reach Key Leonida Island.'}
+            </div>
+            <div className="mt-6 flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => engine?.togglePause()}
+                className="w-full rounded-xl bg-rose-500 py-3 font-display text-sm font-bold text-white hover:bg-rose-400"
+              >
+                Resume Game
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  engine?.togglePause();
+                  engine?.respawn();
+                }}
+                className="w-full rounded-xl border border-slate-700 bg-slate-900 py-3 font-display text-sm font-semibold text-slate-200 hover:bg-slate-800"
+              >
+                Return to Ocean Drive Spawn
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gig Picker Drawer */}
+      {gigsOpen && (
+        <div className="pointer-events-auto fixed inset-x-0 bottom-24 z-20 mx-auto w-[min(640px,92vw)] rounded-2xl border border-white/15 bg-slate-950/95 p-5 shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            <div>
+              <h3 className="font-display text-base font-bold text-white">Leonida Street Gigs</h3>
+              <p className="text-xs text-slate-400">Select an open-world hustle to launch immediately</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGigsOpen(false)}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {GIGS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  engine?.startMission(g.id);
+                  setGigsOpen(false);
+                  if (hud.mouseLockEnabled) {
+                    engine?.requestPointerLock();
+                  }
+                }}
+                className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 text-left transition-colors hover:border-rose-500/60 hover:bg-slate-900"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-white">{g.title}</span>
+                  <span className="font-mono-tabular text-xs font-bold text-emerald-400">{g.reward}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">{g.desc}</p>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 rounded-xl border border-sky-500/25 bg-slate-900/80 px-3.5 py-2.5 text-xs text-sky-300">
+            {hud.discoveredHypercar
+              ? 'Valkyrie Apex X-6 Found — 295 MPH hypercar is marked on your radar.'
+              : 'Street Tip: A 295 MPH stealth hypercar is tucked behind shipping containers on the far northwest edge (follow the cyan ? zone on your radar).'}
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM ROW: Minimap + Health (Left) | Collapsible Control Dock (Center) | Speedometer (Right) */}
+      <div className="flex items-end justify-between gap-4">
+        {/* Bottom-Left: Radar + Health & Armor */}
+        <div className="pointer-events-auto flex flex-col gap-2">
+          <Minimap
+            playerX={hud.playerX}
+            playerZ={hud.playerZ}
+            playerHeading={hud.playerHeading}
+            blips={hud.blips}
+            wantedLevel={hud.wantedLevel}
+            discoveredHypercar={hud.discoveredHypercar}
+            discoveredIsland={hud.discoveredIsland}
+          />
+          <div className="grid grid-cols-2 gap-1.5 w-[152px]">
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/85 px-2 py-1">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-emerald-500 transition-all"
+                  style={{ width: `${hud.health}%` }}
+                />
+              </div>
+              <span className="font-mono-tabular text-[10px] font-bold text-emerald-400">
+                {hud.health}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/85 px-2 py-1">
+              <Shield className="h-3 w-3 text-sky-400 shrink-0" />
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-sky-400 transition-all"
+                  style={{ width: `${hud.armor}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom-Center: Collapsible Unified Control Dock */}
+        <div className="pointer-events-auto hidden md:flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setDockOpen((v) => !v)}
+            className="mb-1 inline-flex items-center gap-1.5 rounded-t-lg border border-b-0 border-white/15 bg-slate-950/90 px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-white"
+          >
+            {dockOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            <span>{dockOpen ? 'Hide Controls' : 'Show Controls'}</span>
+          </button>
+
+          {dockOpen && (
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 shadow-2xl">
+              {/* Weapon Segmented Control */}
+              <div className="flex items-center gap-1 rounded-lg bg-slate-900 p-1">
+                {(['pistol', 'smg', 'shotgun'] as WeaponId[]).map((w, idx) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => engine?.setWeapon(w)}
+                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      hud.weapon === w
+                        ? 'bg-rose-500 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {idx + 1}. {w === 'pistol' ? 'Pistol' : w === 'smg' ? 'SMG' : 'Shotgun'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="h-5 w-px bg-white/10" />
+
+              {/* Gigs Launcher */}
+              <button
+                type="button"
+                onClick={() => {
+                  setGigsOpen((v) => {
+                    const next = !v;
+                    if (next) engine?.releasePointerLock();
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  gigsOpen || hud.mission.active
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                <Flag className="h-3.5 w-3.5" />
+                <span>Gigs</span>
+              </button>
+
+              {/* Time of Day */}
+              <button
+                type="button"
+                onClick={() => engine?.cycleTimeOfDay()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                title="Cycle Time of Day (T)"
+              >
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+                <span className="capitalize">{hud.timeOfDay}</span>
+              </button>
+
+              {/* Camera Mode */}
+              <button
+                type="button"
+                onClick={() => engine?.cycleCamera()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                title="Switch Camera (C)"
+              >
+                <Camera className="h-3.5 w-3.5 text-sky-400" />
+                <span className="capitalize">{hud.cameraMode}</span>
+              </button>
+
+              {/* Mouse Lock Toggle */}
+              <button
+                type="button"
+                onClick={() => engine?.toggleMouseLock()}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  hud.mouseLockEnabled
+                    ? 'bg-sky-500 text-slate-950 font-semibold'
+                    : 'bg-slate-900 text-slate-200 hover:bg-slate-800'
+                }`}
+                title="Toggle Free Mouse Look (L)"
+              >
+                {hud.mouseLockEnabled ? <Lock className="h-3.5 w-3.5" /> : <Mouse className="h-3.5 w-3.5 text-slate-400" />}
+                <span>{hud.mouseLockEnabled ? 'Mouse Locked' : 'Mouse Lock'}</span>
+              </button>
+
+              {/* Radio Station */}
+              <button
+                type="button"
+                onClick={() => engine?.cycleRadio()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                title="Cycle Radio (R)"
+              >
+                <Radio className="h-3.5 w-3.5 text-rose-400" />
+                <span>
+                  {hud.radio === 'wave103'
+                    ? 'Wave 103'
+                    : hud.radio === 'leonida_bass'
+                    ? '808 Bass'
+                    : 'Radio Off'}
+                </span>
+              </button>
+
+              {/* Mute */}
+              <button
+                type="button"
+                onClick={() => engine?.toggleMute()}
+                className="rounded-lg bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                title="Mute Audio"
+              >
+                {hud.muted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom-Right: Vehicle Speedometer OR On-Foot Action Button */}
+        <div className="pointer-events-auto flex flex-col items-end gap-2">
+          {hud.inVehicle ? (
+            <div className="rounded-xl border border-white/15 bg-slate-950/90 px-4 py-3 text-right shadow-lg min-w-[184px]">
+              <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
+                <span className="font-medium text-slate-200 truncate">{hud.vehicleName}</span>
+                {hud.vehicleKind === 'plane' ? (
+                  <span className="font-mono-tabular text-[11px] font-bold text-amber-300">
+                    ALT {hud.altitudeM}m
+                  </span>
+                ) : hud.drifting ? (
+                  <span className="font-display text-[11px] font-bold text-amber-400">DRIFT</span>
+                ) : null}
+              </div>
+              <div className="mt-1 flex items-baseline justify-end gap-2">
+                <span className="font-mono-tabular text-sm font-bold text-rose-400">
+                  {hud.vehicleKind === 'plane'
+                    ? 'AIR'
+                    : hud.vehicleKind === 'boat'
+                    ? 'SEA'
+                    : `G${hud.gear}`}
+                </span>
+                <span className="font-display font-mono-tabular text-4xl font-bold text-white">
+                  {hud.speedMph}
+                </span>
+                <span className="text-xs font-medium text-slate-400">MPH</span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all ${
+                    hud.rpm > 0.85 ? 'bg-rose-500' : hud.rpm > 0.6 ? 'bg-amber-400' : 'bg-emerald-400'
+                  }`}
+                  style={{ width: `${Math.round(hud.rpm * 100)}%` }}
+                />
+              </div>
+              {(hud.vehicleKind === 'plane' || hud.vehicleKind === 'boat') && (
+                <div className="mt-1.5 text-[10px] font-medium text-slate-400">
+                  {hud.vehicleKind === 'plane'
+                    ? 'SPACE Climb · SHIFT Descend'
+                    : 'W/S Throttle · A/D Rudder'}
+                </div>
+              )}
+              <div className="mt-2 flex items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => engine?.triggerActionEnterExit()}
+                  className="text-[11px] font-medium text-slate-400 hover:text-white"
+                >
+                  Exit (F)
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`font-mono-tabular text-[10px] font-semibold ${
+                      hud.vehicleHealth > 40 ? 'text-sky-300' : 'text-rose-400'
+                    }`}
+                  >
+                    {hud.vehicleHealth}%
+                  </span>
+                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className={`h-full transition-all ${
+                        hud.vehicleHealth > 40 ? 'bg-sky-400' : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${hud.vehicleHealth}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 md:hidden">
+              <button
+                type="button"
+                onClick={() => setGigsOpen((v) => !v)}
+                className="rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 text-xs font-bold text-amber-400"
+              >
+                Gigs
+              </button>
+              <button
+                type="button"
+                onClick={() => engine?.fireWeapon()}
+                className="rounded-xl border border-rose-500/50 bg-rose-500/90 px-4 py-2.5 text-xs font-bold text-white"
+              >
+                Fire
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,6 @@
+{
+  "name": "Vice Leonida VI",
+  "description": "An open-world 3D action-driving video game inspired by GTA 6, featuring supercar physics, vehicle hijacking, wanted-level police chases, street gigs, and a neon coastal city.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
