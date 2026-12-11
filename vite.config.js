@@ -1,1 +1,5 @@
-base: '/ViceLeonidaVI-Better-/',
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  base: '/ViceLeonidaVI-Better-/',
+})
