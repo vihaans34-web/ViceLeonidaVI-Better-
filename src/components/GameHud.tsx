@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Award,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -68,7 +69,8 @@ const GIGS: { id: MissionId; title: string; reward: string; desc: string }[] = [
 export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
   const [dockOpen, setDockOpen] = useState(true);
   const [titleMenuOpen, setTitleMenuOpen] = useState(true);
-  const [titleControlsOpen, setTitleControlsOpen] = useState(false);
+  const [titleDrawer, setTitleDrawer] = useState<'none' | 'controls' | 'credits'>('none');
+  const [pauseCreditsOpen, setPauseCreditsOpen] = useState(false);
   const [gigsOpen, setGigsOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(true);
   const [chatDraft, setChatDraft] = useState('');
@@ -122,13 +124,13 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
 
         {/* Collapsible Bottom Launch Bar */}
         <div className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col items-center gap-2">
-          {titleMenuOpen && titleControlsOpen && (
+          {titleMenuOpen && titleDrawer === 'controls' && (
             <div className="w-full rounded-xl border border-white/15 bg-slate-950/92 p-4 shadow-2xl">
               <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
                 <span className="font-display text-sm font-bold text-white">Controls &amp; Options</span>
                 <button
                   type="button"
-                  onClick={() => setTitleControlsOpen(false)}
+                  onClick={() => setTitleDrawer('none')}
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
                   aria-label="Close controls"
                 >
@@ -175,6 +177,37 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
             </div>
           )}
 
+          {titleMenuOpen && titleDrawer === 'credits' && (
+            <div className="w-full rounded-xl border border-white/15 bg-slate-950/92 p-5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <span className="font-display text-sm font-bold text-white">Credits</span>
+                <button
+                  type="button"
+                  onClick={() => setTitleDrawer('none')}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  aria-label="Close credits"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="text-xs text-slate-400">Created &amp; Directed By</div>
+                  <div className="font-display mt-0.5 text-2xl font-bold tracking-wide text-amber-300">
+                    James Ehrlichman
+                  </div>
+                </div>
+                <div className="text-xs leading-relaxed text-slate-300 sm:text-right">
+                  <div>Vice Leonida VI</div>
+                  <div className="text-slate-400">Special Thanks to James Ehrlichman</div>
+                </div>
+              </div>
+              <div className="mt-4 border-t border-white/10 pt-3 text-xs text-slate-400">
+                Leonida Coast · Ocean Drive · Key Leonida · Isla Cayo Leonida
+              </div>
+            </div>
+          )}
+
           {titleMenuOpen ? (
             <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 shadow-2xl">
               {/* Protagonist Toggle */}
@@ -204,15 +237,29 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               {/* Collapsible Controls Drawer Trigger */}
               <button
                 type="button"
-                onClick={() => setTitleControlsOpen((v) => !v)}
+                onClick={() => setTitleDrawer((v) => (v === 'controls' ? 'none' : 'controls'))}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                  titleControlsOpen
+                  titleDrawer === 'controls'
                     ? 'bg-slate-700 text-white'
                     : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 <Mouse className="h-3.5 w-3.5 text-sky-400" />
                 <span>Controls</span>
+              </button>
+
+              {/* Collapsible Credits Drawer Trigger */}
+              <button
+                type="button"
+                onClick={() => setTitleDrawer((v) => (v === 'credits' ? 'none' : 'credits'))}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                  titleDrawer === 'credits'
+                    ? 'bg-slate-700 text-white'
+                    : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Award className="h-3.5 w-3.5 text-amber-400" />
+                <span>Credits</span>
               </button>
 
               {/* Primary Launch Action */}
@@ -438,6 +485,17 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 ? 'Key Leonida Charted — Sail or fly southeast toward CAYO to discover Isla Cayo Leonida and claim the $15,000 Treasure Chest.'
                 : 'Follow KEY or CAYO compass markers east across the ocean by boat or plane to beat rival treasure hunters.'}
             </div>
+            {pauseCreditsOpen && (
+              <div className="mt-3 rounded-xl border border-white/10 bg-slate-900/90 px-4 py-3 text-center">
+                <div className="text-[11px] text-slate-400">Created &amp; Directed By</div>
+                <div className="font-display mt-0.5 text-lg font-bold text-amber-300">
+                  James Ehrlichman
+                </div>
+                <div className="mt-1 text-xs text-slate-300">
+                  Special Thanks to James Ehrlichman
+                </div>
+              </div>
+            )}
             <div className="mt-6 flex flex-col gap-3">
               <button
                 type="button"
@@ -445,6 +503,14 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 className="w-full rounded-xl bg-rose-500 py-3 font-display text-sm font-bold text-white hover:bg-rose-400"
               >
                 Resume Game
+              </button>
+              <button
+                type="button"
+                onClick={() => setPauseCreditsOpen((v) => !v)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-3 font-display text-sm font-semibold text-amber-300 hover:bg-slate-800"
+              >
+                <Award className="h-4 w-4" />
+                <span>{pauseCreditsOpen ? 'Hide Credits' : 'Credits'}</span>
               </button>
               <button
                 type="button"
