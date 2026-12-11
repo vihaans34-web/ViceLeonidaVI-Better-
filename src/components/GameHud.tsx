@@ -192,18 +192,20 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               </div>
               <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="text-xs text-slate-400">Created &amp; Directed By</div>
+                  <div className="text-xs text-slate-400">Created By</div>
                   <div className="font-display mt-0.5 text-2xl font-bold tracking-wide text-amber-300">
+                    Vihaan
+                  </div>
+                </div>
+                <div className="sm:text-right">
+                  <div className="text-xs text-slate-400">Inspired By</div>
+                  <div className="font-display mt-0.5 text-lg font-bold tracking-wide text-white">
                     James Ehrlichman
                   </div>
                 </div>
-                <div className="text-xs leading-relaxed text-slate-300 sm:text-right">
-                  <div>Vice Leonida VI</div>
-                  <div className="text-slate-400">Special Thanks to James Ehrlichman</div>
-                </div>
               </div>
               <div className="mt-4 border-t border-white/10 pt-3 text-xs text-slate-400">
-                Leonida Coast · Ocean Drive · Key Leonida · Isla Cayo Leonida
+                Vice Leonida VI · Ocean Drive · Key Leonida · Isla Cayo Leonida
               </div>
             </div>
           )}
@@ -487,12 +489,13 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
             </div>
             {pauseCreditsOpen && (
               <div className="mt-3 rounded-xl border border-white/10 bg-slate-900/90 px-4 py-3 text-center">
-                <div className="text-[11px] text-slate-400">Created &amp; Directed By</div>
+                <div className="text-[11px] text-slate-400">Created By</div>
                 <div className="font-display mt-0.5 text-lg font-bold text-amber-300">
-                  James Ehrlichman
+                  Vihaan
                 </div>
-                <div className="mt-1 text-xs text-slate-300">
-                  Special Thanks to James Ehrlichman
+                <div className="mt-2 text-[11px] text-slate-400">Inspired By</div>
+                <div className="font-display mt-0.5 text-sm font-semibold text-white">
+                  James Ehrlichman
                 </div>
               </div>
             )}
