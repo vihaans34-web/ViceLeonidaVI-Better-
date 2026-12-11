@@ -117,6 +117,7 @@ interface HunterEntity {
   y: number;
   z: number;
   heading: number;
+  speed: number;
   health: number;
   alive: boolean;
   respawnTimer: number;
@@ -349,6 +350,8 @@ export class ViceEngine {
   private treasureHolder: string | null = null;
   private treasureRespawnTimer = 0;
   private chatMessages: ChatMessage[] = [];
+  private cachedChatSnapshot: ChatMessage[] = [];
+  private hunterAiTimer = 0;
   private nextChatId = 1;
 
   // Game flow & settings
@@ -439,7 +442,7 @@ export class ViceEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -495,9 +498,9 @@ export class ViceEngine {
     this.sunLight = new THREE.DirectionalLight(tod.sunColor, tod.sunIntensity);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = !this.isSoftwareGl;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
-    const d = 76;
+    this.sunLight.shadow.mapSize.width = 1024;
+    this.sunLight.shadow.mapSize.height = 1024;
+    const d = 60;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -558,7 +561,7 @@ export class ViceEngine {
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
       const bloom = new UnrealBloomPass(
-        new THREE.Vector2(Math.floor(width / 2), Math.floor(height / 2)),
+        new THREE.Vector2(Math.max(1, Math.floor(width / 4)), Math.max(1, Math.floor(height / 4))),
         tod.bloomStrength,
         0.4,
         0.92
@@ -599,7 +602,7 @@ export class ViceEngine {
       overrideY !== undefined
         ? overrideY
         : kind === 'boat'
-        ? -0.18
+        ? -0.34
         : this.getGroundHeightAt(x, z, 0);
     rig.group.position.set(x, startY, z);
     rig.group.rotation.y = heading;
@@ -700,16 +703,16 @@ export class ViceEngine {
     this.spawnVehicle('police', 16, 28, 0, 0x0f172a, 'none', false);
 
     // Hijackable Speedboats moored at Marina Pier, offshore, Key Leonida & Isla Cayo Leonida
-    this.spawnVehicle('boat', 189.8, 42, Math.PI / 2, 0xe11d48, 'none', true, -0.18);
-    this.spawnVehicle('boat', 192.5, 56, Math.PI * 0.72, 0xf59e0b, 'none', true, -0.18);
-    this.spawnVehicle('boat', 164, 51.6, Math.PI / 2, 0x0284c7, 'npc', false, -0.18);
-    this.spawnVehicle('boat', 265, -25, 0, 0xf59e0b, 'npc', false, -0.18);
-    this.spawnVehicle('boat', 578, -120, -Math.PI / 2, 0x10b981, 'none', true, -0.18);
-    this.spawnVehicle('boat', 836, 220, -Math.PI / 2, 0x8b5cf6, 'none', true, -0.18);
+    this.spawnVehicle('boat', 189.8, 42, Math.PI / 2, 0xe11d48, 'none', true, -0.34);
+    this.spawnVehicle('boat', 192.5, 56, Math.PI * 0.72, 0xf59e0b, 'none', true, -0.34);
+    this.spawnVehicle('boat', 164, 51.6, Math.PI / 2, 0x0284c7, 'npc', false, -0.34);
+    this.spawnVehicle('boat', 265, -25, 0, 0xf59e0b, 'npc', false, -0.34);
+    this.spawnVehicle('boat', 578, -120, -Math.PI / 2, 0x10b981, 'none', true, -0.34);
+    this.spawnVehicle('boat', 836, 220, -Math.PI / 2, 0x8b5cf6, 'none', true, -0.34);
 
     // Hijackable Planes: Vice Beach Airstrip, Marina Pier Seaplane, Sky Patrol, Key Leonida & Isla Cayo Runway
     this.spawnVehicle('plane', 108, -168, 0, 0xe11d48, 'npc', true, 0.14);
-    this.spawnVehicle('plane', 168, 22, Math.PI / 2, 0x0284c7, 'none', true, -0.18);
+    this.spawnVehicle('plane', 168, 22, Math.PI / 2, 0x0284c7, 'none', true, -0.34);
     this.spawnVehicle('plane', 714, -148, -Math.PI / 2, 0xf59e0b, 'none', true, 1.02);
     this.spawnVehicle('plane', 954, 175, -Math.PI / 2, 0x10b981, 'none', true, 1.13);
     this.spawnVehicle('plane', 150, -45, Math.PI / 2, 0x0f766e, 'npc', false, 34);
@@ -819,7 +822,7 @@ export class ViceEngine {
       const skiffMesh = this.createHunterSkiffMesh(sp.color);
       skiffMesh.visible = sp.state === 'boating';
       rig.group.add(skiffMesh);
-      const y = sp.state === 'boating' ? 0.14 : this.getGroundHeightAt(sp.x, sp.z, 0);
+      const y = sp.state === 'boating' ? -0.12 : this.getGroundHeightAt(sp.x, sp.z, 0);
       const heading = Math.atan2(spot.x - sp.x, spot.z - sp.z);
       rig.group.position.set(sp.x, y, sp.z);
       rig.group.rotation.y = heading;
@@ -834,6 +837,7 @@ export class ViceEngine {
         y,
         z: sp.z,
         heading,
+        speed: sp.state === 'boating' ? 17.5 : 4.2,
         health: 85,
         alive: true,
         respawnTimer: 0,
@@ -847,12 +851,12 @@ export class ViceEngine {
   }
 
   private seedInitialChat(): void {
-    this.pushChatMessage('System', 'system', 'Gold Chest spotted on Isla Cayo Leonida (SE across the ocean)! Reach it before rival hunters.');
-    this.pushChatMessage('Maya', 'hunter', 'Spotted ancient ruins on Isla Cayo! Moving in toward the courtyard now.');
-    this.pushChatMessage('Vex', 'hunter', 'Taking a skiff east from Marina channel — $15,000 chest is mine.');
+    this.pushChatMessage('System', 'system', 'Gold Chest spotted on Isla Cayo Leonida (SE across the ocean)! Reach it before rival hunters.', false);
+    this.pushChatMessage('Maya', 'hunter', 'Spotted ancient ruins on Isla Cayo! Moving in toward the courtyard now.', false);
+    this.pushChatMessage('Vex', 'hunter', 'Taking a skiff east from Marina channel — $15,000 chest is mine.', false);
   }
 
-  private pushChatMessage(sender: string, role: ChatMessage['role'], text: string): void {
+  private pushChatMessage(sender: string, role: ChatMessage['role'], text: string, immediateHud = true): void {
     const d = new Date();
     const hh = String(d.getHours()).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
@@ -866,7 +870,10 @@ export class ViceEngine {
     if (this.chatMessages.length > 36) {
       this.chatMessages.shift();
     }
-    this.pushHud(true);
+    this.cachedChatSnapshot = [...this.chatMessages];
+    if (immediateHud) {
+      this.pushHud(true);
+    }
   }
 
   public sendChatMessage(rawText: string): void {
@@ -975,12 +982,12 @@ export class ViceEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
     if (this.composer) {
       this.composer.setSize(w, h);
     }
     if (this.bloomPass) {
-      this.bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
+      this.bloomPass.resolution.set(Math.max(1, Math.floor(w / 4)), Math.max(1, Math.floor(h / 4)));
     }
   };
 
@@ -1925,11 +1932,11 @@ export class ViceEngine {
     this.textures.oceanNormal.offset.x = (time * 0.025) % 1;
     this.textures.oceanNormal.offset.y = (time * 0.015) % 1;
 
-    // 3. Coastal Yachts gentle swell pitch & roll
+    // 3. Coastal Yachts gentle swell pitch & roll (matching lowered -0.36 water plane)
     for (const y of this.world.yachts) {
-      y.mesh.position.y = -0.1 + Math.sin(time * 1.3 + y.phase) * 0.22;
-      y.mesh.rotation.z = Math.sin(time * 1.1 + y.phase) * 0.04;
-      y.mesh.rotation.x = Math.cos(time * 0.9 + y.phase) * 0.025;
+      y.mesh.position.y = -0.26 + Math.sin(time * 1.3 + y.phase) * 0.1;
+      y.mesh.rotation.z = Math.sin(time * 1.1 + y.phase) * 0.03;
+      y.mesh.rotation.x = Math.cos(time * 0.9 + y.phase) * 0.02;
     }
 
     // 4. Intersection Traffic Signal Cycle (every 9s)
@@ -2207,15 +2214,15 @@ export class ViceEngine {
         }
         v.x = hit.x;
         v.z = hit.z;
-        const wave = Math.sin(v.x * 0.08 + this.elapsed * 2.0) * 0.14 + Math.cos(v.z * 0.07 + this.elapsed * 1.5) * 0.12;
-        v.y = -0.18 + wave;
+        const wave = Math.sin(v.x * 0.065 + this.elapsed * 1.5) * 0.08 + Math.cos(v.z * 0.08 + this.elapsed * 1.15) * 0.06;
+        v.y = -0.34 + wave;
         if (v.rig.propellerGroup) {
           v.rig.propellerGroup.rotation.z += (4 + Math.abs(v.speed) * 0.9) * dt;
         }
         if (Math.abs(v.speed) > 9 && Math.random() < 0.55) {
           const fwdX = Math.sin(v.heading);
           const fwdZ = Math.cos(v.heading);
-          this.spawnBurst(v.x - fwdX * 3.1, 0.1, v.z - fwdZ * 3.1, 0xe0f2fe, 1);
+          this.spawnBurst(v.x - fwdX * 3.1, -0.05, v.z - fwdZ * 3.1, 0xe0f2fe, 1);
         }
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.y = v.heading;
@@ -2228,7 +2235,7 @@ export class ViceEngine {
 
       // Specialized Fixed-Wing Amphibious Plane Simulation
       if (v.kind === 'plane') {
-        const surfY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.18;
+        const surfY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.34;
         if (v.occupiedBy === 'player') {
           let throttle = 0;
           let steer = 0;
@@ -2334,7 +2341,7 @@ export class ViceEngine {
         }
         v.x = hit.x;
         v.z = hit.z;
-        const groundPlaneY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.18;
+        const groundPlaneY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.34;
         v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, groundPlaneY, 145);
         if (v.y <= groundPlaneY + 0.01 && v.vy < 0) {
           v.y = groundPlaneY;
@@ -3069,6 +3076,12 @@ export class ViceEngine {
       }
     }
 
+    // Throttle heavy AI pathfinding, land/collision checks & chatter updates to ~10 Hz
+    this.hunterAiTimer += dt;
+    const runAiStep = this.hunterAiTimer >= 0.1;
+    const aiDt = runAiStep ? this.hunterAiTimer : 0;
+    if (runAiStep) this.hunterAiTimer = 0;
+
     // Update 4 Rival AI Treasure Hunters racing via skiffs and on foot
     for (const h of this.hunters) {
       if (!h.alive) {
@@ -3080,8 +3093,9 @@ export class ViceEngine {
           h.carryingLoot = false;
           h.x = spawnIsl.x - 102;
           h.z = spawnIsl.z + (h.id % 2 === 0 ? -36 : 36);
-          h.y = 0.14;
+          h.y = -0.12;
           h.state = 'boating';
+          h.speed = 17.5;
           h.skiffMesh.visible = true;
           h.rig.group.rotation.x = 0;
         }
@@ -3109,92 +3123,105 @@ export class ViceEngine {
         }
       }
 
-      const targetX = h.carryingLoot ? 844 : spot.x;
-      const targetZ = h.carryingLoot ? 220 : spot.z;
-      const dx = targetX - h.x;
-      const dz = targetZ - h.z;
-      const dist = Math.hypot(dx, dz) || 0.001;
-      const onDryLand = this.isOnLand(h.x, h.z);
+      const distPlayerSq = (this.playerX - h.x) ** 2 + (this.playerZ - h.z) ** 2;
+      const isNearPlayer = distPlayerSq < 110 * 110;
 
-      if (!onDryLand) {
-        h.state = 'boating';
-        h.skiffMesh.visible = true;
-        const desiredAngle = Math.atan2(dx, dz);
-        const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
-        h.heading += diff * Math.min(1, dt * 3.5);
-        const boatSpd = 17.5;
-        h.x += Math.sin(h.heading) * boatSpd * dt;
-        h.z += Math.cos(h.heading) * boatSpd * dt;
-        h.y = 0.08 + Math.sin(this.elapsed * 2.2 + h.id) * 0.1;
-        animateCharacterRig(h.rig, 0, 0, { idleTime: this.elapsed, seed: h.id });
-      } else {
-        h.state = h.carryingLoot ? 'fleeing_loot' : 'seeking';
-        h.skiffMesh.visible = false;
+      if (runAiStep) {
+        const targetX = h.carryingLoot ? 844 : spot.x;
+        const targetZ = h.carryingLoot ? 220 : spot.z;
+        const dx = targetX - h.x;
+        const dz = targetZ - h.z;
+        const dist = Math.hypot(dx, dz) || 0.001;
+        const onDryLand = this.isOnLand(h.x, h.z);
 
-        const distPlayer = Math.hypot(this.playerX - h.x, this.playerZ - h.z);
-        if (distPlayer < 16 && !this.activeVehicle) {
-          // Aim and warn/engage if player contests the island chest closely
-          h.shootCooldown -= dt;
-          if (h.shootCooldown <= 0) {
-            h.shootCooldown = 1.65;
-            if (Math.random() < 0.45) {
-              this.takeDamage(5);
-            }
-          }
-        }
-
-        if (dist > 1.8) {
+        if (!onDryLand) {
+          h.state = 'boating';
+          h.skiffMesh.visible = true;
           const desiredAngle = Math.atan2(dx, dz);
           const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
-          h.heading += diff * Math.min(1, dt * 5.0);
-          const footSpd = h.carryingLoot ? 5.2 : 4.2;
-          const nx = h.x + Math.sin(h.heading) * footSpd * dt;
-          const nz = h.z + Math.cos(h.heading) * footSpd * dt;
-          const res = this.resolveCollisions(nx, nz, 0.48, h.y);
-          if (res.collided) {
-            h.heading += 0.85;
+          h.heading += diff * Math.min(1, aiDt * 3.5);
+          h.speed = 17.5;
+          h.y = -0.12 + Math.sin(this.elapsed * 2.0 + h.id) * 0.06;
+        } else {
+          h.state = h.carryingLoot ? 'fleeing_loot' : 'seeking';
+          h.skiffMesh.visible = false;
+
+          if (distPlayerSq < 16 * 16 && !this.activeVehicle) {
+            h.shootCooldown -= aiDt;
+            if (h.shootCooldown <= 0) {
+              h.shootCooldown = 1.65;
+              if (Math.random() < 0.45) {
+                this.takeDamage(5);
+              }
+            }
           }
-          h.x = res.x;
-          h.z = res.z;
+
+          if (dist > 1.8) {
+            const desiredAngle = Math.atan2(dx, dz);
+            const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
+            h.heading += diff * Math.min(1, aiDt * 5.0);
+            h.speed = h.carryingLoot ? 5.2 : 4.2;
+            const res = this.resolveCollisions(h.x, h.z, 0.48, h.y);
+            if (res.collided) {
+              h.heading += 0.85;
+              h.x = res.x;
+              h.z = res.z;
+            }
+          } else {
+            h.speed = 0;
+            if (!this.treasureOpened && !h.carryingLoot) {
+              this.treasureOpened = true;
+              this.treasureHolder = h.name;
+              this.treasureRespawnTimer = 40;
+              h.carryingLoot = true;
+              h.state = 'fleeing_loot';
+              this.spawnBurst(spot.x, spot.y + 0.9, spot.z, 0xfbbf24, 14);
+              this.showToast(`${h.name} opened the Treasure Chest first! Stop them for $7,500 bounty!`, 'pink');
+              this.pushChatMessage(h.name, 'hunter', `Got the chest at ${spot.label}! Catch me if you can!`);
+            }
+          }
+          h.y = Math.max(0.16, this.getGroundHeightAt(h.x, h.z, h.y));
+        }
+
+        // Occasional live hunter radio chatter (deferred to regular HUD push, never forces extra React render)
+        h.chatterTimer -= aiDt;
+        if (h.chatterTimer <= 0) {
+          h.chatterTimer = 28 + Math.random() * 18;
+          if (!this.treasureOpened && Math.random() < 0.6) {
+            const lines = [
+              `Closing in on ${spot.islandName} — treasure beacon is bright!`,
+              `Watch the reefs around ${spot.islandName}, taking the fast route!`,
+              `Almost at ${spot.label}! Who's racing me for the $15k gold?`,
+            ];
+            this.pushChatMessage(h.name, 'hunter', lines[Math.floor(Math.random() * lines.length)], false);
+          }
+        }
+      }
+
+      // Lightweight per-frame kinematic advance
+      if (h.speed > 0.05) {
+        h.x += Math.sin(h.heading) * h.speed * dt;
+        h.z += Math.cos(h.heading) * h.speed * dt;
+      }
+
+      if (isNearPlayer) {
+        if (h.state === 'boating') {
+          animateCharacterRig(h.rig, 0, 0, { idleTime: this.elapsed, seed: h.id });
+        } else if (h.speed > 0.05) {
           h.walkPhase += dt * 9.5;
           animateCharacterRig(h.rig, h.walkPhase, 0.85, {
-            aiming: distPlayer < 16,
-            gunStance: distPlayer < 22,
+            aiming: distPlayerSq < 16 * 16,
+            gunStance: distPlayerSq < 22 * 22,
             weapon: 'pistol',
             seed: h.id,
           });
         } else {
           animateCharacterRig(h.rig, 0, 0, {
-            aiming: distPlayer < 16,
+            aiming: distPlayerSq < 16 * 16,
             gunStance: true,
             weapon: 'pistol',
             seed: h.id,
           });
-          if (!this.treasureOpened && !h.carryingLoot) {
-            this.treasureOpened = true;
-            this.treasureHolder = h.name;
-            this.treasureRespawnTimer = 40;
-            h.carryingLoot = true;
-            h.state = 'fleeing_loot';
-            this.spawnBurst(spot.x, spot.y + 0.9, spot.z, 0xfbbf24, 14);
-            this.showToast(`${h.name} opened the Treasure Chest first! Stop them for $7,500 bounty!`, 'pink');
-            this.pushChatMessage(h.name, 'hunter', `Got the chest at ${spot.label}! Catch me if you can!`);
-          }
-        }
-        h.y = Math.max(0.16, this.getGroundHeightAt(h.x, h.z, h.y));
-      }
-
-      // Occasional live hunter radio chatter
-      h.chatterTimer -= dt;
-      if (h.chatterTimer <= 0) {
-        h.chatterTimer = 26 + Math.random() * 18;
-        if (!this.treasureOpened && Math.random() < 0.65) {
-          const lines = [
-            `Closing in on ${spot.islandName} — treasure beacon is bright!`,
-            `Watch the reefs around ${spot.islandName}, taking the fast route!`,
-            `Almost at ${spot.label}! Who's racing me for the $15k gold?`,
-          ];
-          this.pushChatMessage(h.name, 'hunter', lines[Math.floor(Math.random() * lines.length)]);
         }
       }
 
@@ -3906,7 +3933,7 @@ export class ViceEngine {
 
   private pushHud(force: boolean): void {
     const now = performance.now();
-    if (!force && now - this.lastHudPush < 75) return;
+    if (!force && now - this.lastHudPush < 115) return;
     this.lastHudPush = now;
 
     let nearPrompt: string | null = null;
@@ -4012,7 +4039,7 @@ export class ViceEngine {
       discoveredIsland: this.discoveredIsland,
       discoveredCayoIsland: this.discoveredCayoIsland,
       treasureStatus,
-      chatMessages: [...this.chatMessages],
+      chatMessages: this.cachedChatSnapshot,
     });
   }
 

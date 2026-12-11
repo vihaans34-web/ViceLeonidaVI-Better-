@@ -96,8 +96,8 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   const neonMaterials: THREE.MeshStandardMaterial[] = [];
   const streetLampMaterials: THREE.MeshStandardMaterial[] = [];
 
-  // 0. Atmospheric Sky Dome Shader (Rich Mie scattering, 3-octave FBM backlit clouds & stars)
-  const skyDomeGeo = new THREE.SphereGeometry(1750, 40, 28);
+  // 0. Atmospheric Sky Dome Shader (Fast Mie scattering, 2-octave coastal clouds & stars)
+  const skyDomeGeo = new THREE.SphereGeometry(1750, 24, 16);
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -140,49 +140,37 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
           f.y
         );
       }
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-          v += a * noise(p);
-          p = rot * p * 2.05;
-          a *= 0.5;
-        }
+      float fbm2(vec2 p) {
+        float v = 0.55 * noise(p);
+        p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.1;
+        v += 0.35 * noise(p);
         return v;
       }
 
       void main() {
         vec3 dir = normalize(vWorldPos - cameraPosition);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.52));
+        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.54));
 
-        // Atmospheric Mie solar scatter & crisp sun disc
         vec3 sunDir = normalize(uSunDir);
         float sunDot = max(dot(dir, sunDir), 0.0);
-        col += uSunColor * pow(sunDot, 6.0) * 0.24;
-        col += uSunColor * pow(sunDot, 42.0) * 0.45;
-        col += uSunColor * smoothstep(0.9985, 0.9996, sunDot) * 1.45;
+        col += uSunColor * (pow(sunDot, 6.0) * 0.22 + pow(sunDot, 36.0) * 0.42 + smoothstep(0.9985, 0.9996, sunDot) * 1.35);
 
-        // Multi-octave FBM volumetric coastal clouds with sunlit silver-gold rims
-        if (dir.y > 0.025) {
-          vec2 uv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.011, uTime * 0.004);
-          float c = fbm(uv * 1.85);
-          float cloudMask = smoothstep(0.49, 0.78, c) * smoothstep(0.025, 0.2, dir.y);
-          float rim = smoothstep(0.48, 0.72, c) * pow(sunDot, 3.0);
+        if (dir.y > 0.03) {
+          vec2 uv = dir.xz / (dir.y + 0.24) * 1.4 + vec2(uTime * 0.01, uTime * 0.003);
+          float c = fbm2(uv * 1.85);
+          float cloudMask = smoothstep(0.45, 0.75, c) * smoothstep(0.03, 0.2, dir.y);
           vec3 cloudShadow = mix(uTopColor * 0.85, uHorizonColor * 0.82, 0.48);
-          vec3 cloudLit = mix(vec3(0.98, 0.94, 0.92), uSunColor, 0.48);
-          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(0.42 + rim * 0.85, 0.0, 1.0));
-          col = mix(col, cloudCol, cloudMask * 0.64);
+          vec3 cloudLit = mix(vec3(0.98, 0.94, 0.92), uSunColor, 0.45);
+          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(0.42 + pow(sunDot, 3.0) * 0.65, 0.0, 1.0));
+          col = mix(col, cloudCol, cloudMask * 0.6);
         }
 
-        // Crisp starfield at dusk / night
-        if (uStarStrength > 0.01 && dir.y > 0.1) {
-          vec2 sUv = floor(dir.xz / (dir.y + 0.18) * 210.0);
+        if (uStarStrength > 0.01 && dir.y > 0.12) {
+          vec2 sUv = floor(dir.xz / (dir.y + 0.18) * 190.0);
           float s = hash(sUv);
           if (s > 0.9945) {
-            float tw = 0.55 + 0.45 * sin(uTime * 2.6 + s * 110.0);
-            col += vec3(0.88, 0.94, 1.0) * uStarStrength * tw * smoothstep(0.1, 0.42, dir.y);
+            col += vec3(0.88, 0.94, 1.0) * uStarStrength * smoothstep(0.12, 0.42, dir.y);
           }
         }
 
@@ -234,8 +222,8 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
   foam.position.set(143.5, 0.015, 0);
   scene.add(foam);
 
-  // 3. GPU-Animated Physical Atlantic Ocean with Coastal Turquoise Reefs & Sun-Path Sparkles
-  const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 140, 140);
+  // 3. Fast GPU-Animated Atlantic Ocean (strictly east of x = 142 and seated below seawall/streets at y = -0.36)
+  const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 64, 64);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanUniforms: OceanShaderUniforms = {
     uTime: { value: 0 },
@@ -244,15 +232,13 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
     uShallowColor: { value: new THREE.Color(0x14b8a6) },
     uDeepColor: { value: new THREE.Color(0x074166) },
   };
-  const oceanMat = new THREE.MeshPhysicalMaterial({
+  const oceanMat = new THREE.MeshStandardMaterial({
     color: 0x0a4d74,
     normalMap: textures.oceanNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.11,
-    metalness: 0.28,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.07,
-    envMapIntensity: 1.0,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.14,
+    metalness: 0.25,
+    envMapIntensity: 0.95,
   });
   oceanMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = oceanUniforms.uTime;
@@ -270,26 +256,15 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
         varying float vWaveCrest;`
       )
       .replace(
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
-        vec3 wpPre = (modelMatrix * vec4(position, 1.0)).xyz;
-        float t = uTime;
-        float w1x = cos(wpPre.x * 0.065 + wpPre.z * 0.025 + t * 1.65) * 0.015;
-        float w1z = cos(wpPre.x * 0.065 + wpPre.z * 0.025 + t * 1.65) * 0.006;
-        float w2x = -sin(wpPre.z * 0.085 - wpPre.x * 0.03 + t * 1.25) * 0.005;
-        float w2z = -sin(wpPre.z * 0.085 - wpPre.x * 0.03 + t * 1.25) * 0.014;
-        objectNormal = normalize(vec3(-(w1x + w2x), 1.0, -(w1z + w2z)));`
-      )
-      .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        float w1 = sin(wp0.x * 0.065 + wp0.z * 0.025 + uTime * 1.65) * 0.23;
-        float w2 = cos(wp0.z * 0.085 - wp0.x * 0.03 + uTime * 1.25) * 0.16;
-        float w3 = sin((wp0.x + wp0.z) * 0.14 - uTime * 2.15) * 0.08;
-        float hSum = w1 + w2 + w3;
+        float shoreAtten = smoothstep(141.0, 154.0, wp0.x);
+        float w1 = sin(wp0.x * 0.065 + wp0.z * 0.025 + uTime * 1.5) * 0.11;
+        float w2 = cos(wp0.z * 0.08 - wp0.x * 0.03 + uTime * 1.15) * 0.06;
+        float hSum = (w1 + w2) * shoreAtten;
         transformed.y += hSum;
-        vWaveCrest = clamp((hSum + 0.35) / 0.85, 0.0, 1.0);
+        vWaveCrest = clamp((hSum + 0.17) / 0.34, 0.0, 1.0);
         vOceanWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
 
@@ -315,22 +290,22 @@ export function buildViceWorld(scene: THREE.Scene, textures: ProceduralTextures)
         float beachLagoon = 1.0 - smoothstep(0.0, 44.0, shoreDist);
         float shallowMask = clamp(max(beachLagoon, islLagoon), 0.0, 1.0);
         vec3 baseWater = mix(uDeepColor, uShallowColor, pow(shallowMask, 0.72));
-        float foamBand = smoothstep(0.72, 0.98, shallowMask) * (0.45 + 0.55 * sin(uTime * 2.5 - shoreDist * 0.4 + k1 * 18.0 + k2 * 18.0));
-        diffuseColor.rgb = mix(baseWater, vec3(0.84, 0.96, 0.98), clamp(foamBand * 0.42 + pow(vWaveCrest, 3.2) * 0.08, 0.0, 0.6));`
+        float foamBand = smoothstep(0.75, 0.98, shallowMask) * (0.5 + 0.5 * sin(uTime * 2.2 - shoreDist * 0.35));
+        diffuseColor.rgb = mix(baseWater, vec3(0.84, 0.96, 0.98), clamp(foamBand * 0.35 + vWaveCrest * 0.05, 0.0, 0.45));`
       )
       .replace(
         '#include <dithering_fragment>',
         `vec3 viewDirW = normalize(cameraPosition - vOceanWorldPos);
-        vec3 reflDir = reflect(-normalize(uSunDir), normalize(vec3(sin(vOceanWorldPos.x * 0.4 + uTime * 2.4) * 0.09, 1.0, cos(vOceanWorldPos.z * 0.45 - uTime * 2.0) * 0.09)));
-        float sunSparkle = pow(max(dot(viewDirW, reflDir), 0.0), 140.0);
-        float fresnel = pow(1.0 - max(dot(viewDirW, vec3(0.0, 1.0, 0.0)), 0.0), 3.6);
-        gl_FragColor.rgb += uSunColor * sunSparkle * 1.15;
-        gl_FragColor.rgb += mix(uDeepColor, uShallowColor, 0.55) * fresnel * 0.24;
+        vec3 reflDir = reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0));
+        float sunSparkle = pow(max(dot(viewDirW, reflDir), 0.0), 64.0);
+        float fresnel = pow(1.0 - max(viewDirW.y, 0.0), 3.0);
+        gl_FragColor.rgb += uSunColor * sunSparkle * 0.85;
+        gl_FragColor.rgb += mix(uDeepColor, uShallowColor, 0.55) * fresnel * 0.2;
         #include <dithering_fragment>`
       );
   };
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-  oceanMesh.position.set(1050, -0.18, 40);
+  oceanMesh.position.set(1342, -0.36, 40);
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
 
