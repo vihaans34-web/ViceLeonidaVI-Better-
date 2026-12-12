@@ -27,6 +27,7 @@ import {
   VehicleKind,
   WEAPONS,
   WeaponId,
+  WorldId,
 } from './types';
 import { CityWorld, KnockableProp, buildViceWorld } from './world';
 
@@ -137,6 +138,8 @@ const VEHICLE_NAMES: Record<VehicleKind, string[]> = {
   sedan: ['Schafter V8', 'Sentinel XS'],
   boat: ['Squalo Cigarette', 'Tropic Interceptor'],
   plane: ['Dodo Seaplane', 'Velum Prop'],
+  jet: ['F-22 Raptor VI', 'P-996 Lazer', 'Viper Strike'],
+  airliner: ['Leonida 747 Jetliner', 'Vice Air A380'],
 };
 
 const TOD_PRESETS: Record<
@@ -359,6 +362,7 @@ export class ViceEngine {
   private paused = false;
   private wasted = false;
   private busted = false;
+  private worldId: WorldId = 'vice_leonida';
   private timeOfDay: TimeOfDay = 'sunset';
   private cameraMode: CameraMode = 'chase';
   private radio: RadioStation = 'wave103';
@@ -521,9 +525,9 @@ export class ViceEngine {
     this.muzzleLight = new THREE.PointLight(0xfef08a, 0, 14, 2);
     this.scene.add(this.muzzleLight);
 
-    // Procedural Textures & Vice Leonida City
+    // Procedural Textures & Selected Open World
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
-    this.world = buildViceWorld(this.scene, this.textures);
+    this.world = buildViceWorld(this.scene, this.textures, this.worldId);
     this.applyTimeOfDay(this.timeOfDay);
 
     // Player Character
@@ -587,6 +591,10 @@ export class ViceEngine {
     this.scene.add(this.playerRig.group);
   }
 
+  private isAircraft(kind: VehicleKind | null | undefined): boolean {
+    return kind === 'plane' || kind === 'jet' || kind === 'airliner';
+  }
+
   private spawnVehicle(
     kind: VehicleKind,
     x: number,
@@ -610,10 +618,14 @@ export class ViceEngine {
 
     const names = VEHICLE_NAMES[kind];
     const name = names[Math.floor(Math.random() * names.length)];
-    // Hypercar reaches ~295 MPH (123 u/s), planes ~187 MPH (78 u/s), boats ~108 MPH (45 u/s)
+    // Fighter Jets reach ~403 MPH (168 u/s), Airliners ~276 MPH (115 u/s), Hypercar ~295 MPH (123 u/s)
     const maxSpeed =
-      kind === 'hypercar'
+      kind === 'jet'
+        ? 168
+        : kind === 'hypercar'
         ? 123
+        : kind === 'airliner'
+        ? 115
         : kind === 'plane'
         ? 78
         : kind === 'supercar'
@@ -626,8 +638,12 @@ export class ViceEngine {
         ? 45
         : 38;
     const accel =
-      kind === 'hypercar'
+      kind === 'jet'
+        ? 72
+        : kind === 'hypercar'
         ? 58
+        : kind === 'airliner'
+        ? 38
         : kind === 'plane'
         ? 34
         : kind === 'supercar'
@@ -648,7 +664,11 @@ export class ViceEngine {
     const node = this.world.roadNodes[nearestIdx];
     const nextIdx = node.neighbors[Math.floor(Math.random() * node.neighbors.length)] ?? nearestIdx;
     const maxHp =
-      kind === 'hypercar'
+      kind === 'airliner'
+        ? 240
+        : kind === 'jet'
+        ? 180
+        : kind === 'hypercar'
         ? 160
         : kind === 'plane'
         ? 150
@@ -671,7 +691,14 @@ export class ViceEngine {
       vz: 0,
       heading,
       steerAngle: 0,
-      speed: kind === 'plane' && occupiedBy === 'npc' && (overrideY ?? 0) > 5 ? 46 : 0,
+      speed:
+        this.isAircraft(kind) && occupiedBy === 'npc' && (overrideY ?? 0) > 5
+          ? kind === 'jet'
+            ? 84
+            : kind === 'airliner'
+            ? 62
+            : 46
+          : 0,
       maxSpeed,
       accel,
       health: maxHp,
@@ -699,23 +726,36 @@ export class ViceEngine {
     this.spawnVehicle('supercar', 73, 54, Math.PI, 0x9f1239, 'none', true);
     this.spawnVehicle('roadster', 79, -4, Math.PI, 0x0e7490, 'none', true);
     this.spawnVehicle('supercar', -24, -18, Math.PI / 2, 0xb45309, 'none', true);
-    this.spawnVehicle('suv', 120, 42, -Math.PI / 2, 0x94a3b8, 'none', false);
+    this.spawnVehicle('suv', 122, 24, -Math.PI / 2, 0x94a3b8, 'none', false);
     this.spawnVehicle('police', 16, 28, 0, 0x0f172a, 'none', false);
+    this.spawnVehicle('supercar', -210, -245, 0, 0x0284c7, 'none', true);
+    this.spawnVehicle('roadster', -320, -45, Math.PI / 2, 0xd97706, 'none', false);
 
-    // Hijackable Speedboats moored at Marina Pier, offshore, Key Leonida & Isla Cayo Leonida
+    // Hijackable Speedboats moored at Marina Pier, offshore & all 3 outer islands
     this.spawnVehicle('boat', 189.8, 42, Math.PI / 2, 0xe11d48, 'none', true, -0.34);
     this.spawnVehicle('boat', 192.5, 56, Math.PI * 0.72, 0xf59e0b, 'none', true, -0.34);
     this.spawnVehicle('boat', 164, 51.6, Math.PI / 2, 0x0284c7, 'npc', false, -0.34);
     this.spawnVehicle('boat', 265, -25, 0, 0xf59e0b, 'npc', false, -0.34);
     this.spawnVehicle('boat', 578, -120, -Math.PI / 2, 0x10b981, 'none', true, -0.34);
     this.spawnVehicle('boat', 836, 220, -Math.PI / 2, 0x8b5cf6, 'none', true, -0.34);
+    this.spawnVehicle('boat', 1246, -340, -Math.PI / 2, 0xec4899, 'none', true, -0.34);
 
-    // Hijackable Planes: Vice Beach Airstrip, Marina Pier Seaplane, Sky Patrol, Key Leonida & Isla Cayo Runway
-    this.spawnVehicle('plane', 108, -168, 0, 0xe11d48, 'npc', true, 0.14);
+    // Prop Planes (Coastal Airstrip, Pier Seaplane, Outer Islands & Sky Patrol)
+    this.spawnVehicle('plane', 108, -172, 0, 0xe11d48, 'none', true, 0.14);
     this.spawnVehicle('plane', 168, 22, Math.PI / 2, 0x0284c7, 'none', true, -0.34);
     this.spawnVehicle('plane', 714, -148, -Math.PI / 2, 0xf59e0b, 'none', true, 1.02);
     this.spawnVehicle('plane', 954, 175, -Math.PI / 2, 0x10b981, 'none', true, 1.13);
     this.spawnVehicle('plane', 150, -45, Math.PI / 2, 0x0f766e, 'npc', false, 34);
+
+    // Fighter Jets (Beach Airstrip North Pad, International Airport West Ramp & Supersonic Sky Patrol)
+    this.spawnVehicle('jet', 108, -245, 0, 0x334155, 'none', true, 0.14);
+    this.spawnVehicle('jet', -305, 310, Math.PI / 2, 0x475569, 'none', true, 0.16);
+    this.spawnVehicle('jet', 260, -200, Math.PI * 0.4, 0x1e293b, 'npc', false, 62);
+
+    // Commercial Airliners (International Airport Main Runway, Far Atoll Runway & High-Altitude Cruise)
+    this.spawnVehicle('airliner', -235, 310, Math.PI / 2, 0xe11d48, 'none', true, 0.16);
+    this.spawnVehicle('airliner', 1395, -372, -Math.PI / 2, 0x0284c7, 'none', true, 1.13);
+    this.spawnVehicle('airliner', -110, -290, Math.PI * 0.35, 0x0284c7, 'npc', false, 82);
 
     // Hidden 295 MPH Prototype Hypercar inside the Northwest Black-Site Vault
     const hs = this.world.hypercarSpawn;
@@ -723,8 +763,8 @@ export class ViceEngine {
 
     const trafficColors = [0x1d4ed8, 0x881337, 0x92400e, 0x4c1d95, 0x065f46, 0x64748b, 0x9a3412];
     const kinds: VehicleKind[] = ['sedan', 'suv', 'roadster', 'sedan', 'supercar'];
-    for (let i = 0; i < 10; i++) {
-      const node = this.world.roadNodes[i % this.world.roadNodes.length];
+    for (let i = 0; i < 14; i++) {
+      const node = this.world.roadNodes[(i * 4) % this.world.roadNodes.length];
       const kind = kinds[i % kinds.length];
       const color = trafficColors[i % trafficColors.length];
       this.spawnVehicle(kind, node.x + 3.8, node.z - 8, 0, color, 'npc', false);
@@ -1031,8 +1071,12 @@ export class ViceEngine {
       return;
     }
     if (this.pointerLocked) {
-      if (e.button === 0 && !this.activeVehicle) {
-        this.fireWeapon();
+      if (e.button === 0) {
+        if (!this.activeVehicle) {
+          this.fireWeapon();
+        } else if (this.activeVehicle.kind === 'jet') {
+          this.fireJetCannons();
+        }
       }
       return;
     }
@@ -1079,6 +1123,8 @@ export class ViceEngine {
     ) {
       if (!this.activeVehicle) {
         this.fireWeapon();
+      } else if (this.activeVehicle.kind === 'jet') {
+        this.fireJetCannons();
       }
     }
     this.isPointerDown = false;
@@ -1180,9 +1226,123 @@ export class ViceEngine {
     this.pushHud(true);
   }
 
+  private disposeSubtree(root: THREE.Object3D): void {
+    const geoms = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry) geoms.add(m.geometry);
+      if (m.material) {
+        if (Array.isArray(m.material)) {
+          m.material.forEach((mat) => mats.add(mat));
+        } else {
+          mats.add(m.material);
+        }
+      }
+    });
+    geoms.forEach((g) => g.dispose());
+    mats.forEach((mat) => mat.dispose());
+  }
+
+  public setWorld(worldId: WorldId): void {
+    if (this.worldId === worldId) return;
+    this.worldId = worldId;
+
+    // Clear active vehicle & dynamic entities cleanly
+    if (this.activeVehicle) {
+      this.setVehicleHeadlights(this.activeVehicle, false);
+      this.activeVehicle = null;
+    }
+    for (const v of this.vehicles) {
+      this.scene.remove(v.rig.group);
+      this.disposeSubtree(v.rig.group);
+    }
+    this.vehicles = [];
+    for (const p of this.peds) {
+      this.scene.remove(p.rig.group);
+      this.disposeSubtree(p.rig.group);
+    }
+    this.peds = [];
+    for (const h of this.hunters) {
+      this.scene.remove(h.rig.group);
+      this.disposeSubtree(h.rig.group);
+    }
+    this.hunters = [];
+    for (const t of this.tracers) {
+      this.scene.remove(t.line);
+      t.line.geometry.dispose();
+      (t.line.material as THREE.Material).dispose();
+    }
+    this.tracers = [];
+    for (const pt of this.particles) {
+      this.scene.remove(pt.mesh);
+      (pt.mesh.material as THREE.Material).dispose();
+    }
+    this.particles = [];
+    for (const sk of this.skidMarks) {
+      this.scene.remove(sk.mesh);
+      (sk.mesh.material as THREE.Material).dispose();
+    }
+    this.skidMarks = [];
+
+    this.scene.remove(this.world.worldGroup);
+    this.disposeSubtree(this.world.worldGroup);
+
+    this.wantedLevel = 0;
+    this.wantedEscapeTimer = 0;
+    this.bustProgress = 0;
+    this.wasted = false;
+    this.busted = false;
+    this.cancelMission();
+    this.discoveredHypercar = false;
+    this.discoveredIsland = false;
+    this.discoveredCayoIsland = false;
+    this.treasureSpotIdx = 0;
+    this.treasureOpened = false;
+    this.treasureHolder = null;
+    this.treasureRespawnTimer = 0;
+
+    this.playerX = 65.2;
+    this.playerY = 0.16;
+    this.playerZ = 60.0;
+    this.playerVy = 0;
+    this.playerHeading = Math.PI * 0.94;
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
+
+    this.world = buildViceWorld(this.scene, this.textures, this.worldId);
+    this.applyTimeOfDay(this.timeOfDay);
+    this.spawnInitialVehicles();
+    this.spawnInitialPeds();
+    this.spawnInitialHunters();
+
+    this.chatMessages = [];
+    this.nextChatId = 1;
+    const worldLabel =
+      worldId === 'neo_canyon'
+        ? 'Redstone Canyon'
+        : worldId === 'alpine_metro'
+        ? 'Alpine Bay'
+        : 'Vice Leonida';
+    const chestIsland = this.world.treasureSpots[0].islandName;
+    this.pushChatMessage('System', 'system', `Entered ${worldLabel}! Gold Treasure Chest spotted at ${chestIsland}.`, false);
+    this.pushChatMessage('Maya', 'hunter', `Heading across toward ${chestIsland} — race you there!`, false);
+    this.showToast(`Loaded World: ${worldLabel}`, 'cyan');
+    this.pushHud(true);
+  }
+
   private applyTimeOfDay(tod: TimeOfDay): void {
     this.timeOfDay = tod;
     const preset = TOD_PRESETS[tod];
+    const isCanyon = this.worldId === 'neo_canyon';
+    const isAlpine = this.worldId === 'alpine_metro';
+
+    const skyTop = isCanyon && tod === 'sunset' ? 0x1c1238 : isAlpine && tod === 'sunset' ? 0x0b2545 : preset.skyTop;
+    const skyHorizon = isCanyon && tod === 'sunset' ? 0xfb7c47 : isAlpine && tod === 'sunset' ? 0x7dd3fc : preset.skyHorizon;
+    const fogHex = isCanyon ? (tod === 'night' ? 0x160f16 : 0x5c3428) : isAlpine ? (tod === 'night' ? 0x0b1726 : 0x4b6a8a) : preset.fog;
+    const shallowCol = isCanyon ? 0x14b8a6 : isAlpine ? 0x38bdf8 : preset.oceanShallow;
+    const deepCol = isCanyon ? 0x0f766e : isAlpine ? 0x0c365c : preset.oceanDeep;
+
     this.sunLight.color.setHex(preset.sunColor);
     this.sunLight.intensity = preset.sunIntensity;
     this.sunOffset.set(...preset.sunPos);
@@ -1190,23 +1350,23 @@ export class ViceEngine {
       this.rimLight.color.setHex(preset.rimColor);
       this.rimLight.intensity = preset.rimIntensity;
     }
-    this.hemiLight.color.setHex(preset.hemiSky);
-    this.hemiLight.groundColor.setHex(preset.hemiGround);
+    this.hemiLight.color.setHex(isAlpine ? 0xbae6fd : preset.hemiSky);
+    this.hemiLight.groundColor.setHex(isCanyon ? 0x451a03 : preset.hemiGround);
     this.hemiLight.intensity = preset.hemiIntensity;
 
     // Sky Dome & Ocean Shader Uniforms
-    this.world.skyDomeMat.uniforms.uTopColor.value.setHex(preset.skyTop);
-    this.world.skyDomeMat.uniforms.uHorizonColor.value.setHex(preset.skyHorizon);
+    this.world.skyDomeMat.uniforms.uTopColor.value.setHex(skyTop);
+    this.world.skyDomeMat.uniforms.uHorizonColor.value.setHex(skyHorizon);
     this.world.skyDomeMat.uniforms.uSunColor.value.setHex(preset.sunColor);
     this.world.skyDomeMat.uniforms.uSunDir.value.set(...preset.sunPos).normalize();
     this.world.skyDomeMat.uniforms.uStarStrength.value = preset.starStrength;
 
     this.world.oceanUniforms.uSunDir.value.set(...preset.sunPos).normalize();
     this.world.oceanUniforms.uSunColor.value.setHex(preset.sunColor);
-    this.world.oceanUniforms.uShallowColor.value.setHex(preset.oceanShallow);
-    this.world.oceanUniforms.uDeepColor.value.setHex(preset.oceanDeep);
+    this.world.oceanUniforms.uShallowColor.value.setHex(shallowCol);
+    this.world.oceanUniforms.uDeepColor.value.setHex(deepCol);
 
-    this.fogColor.setHex(preset.fog);
+    this.fogColor.setHex(fogHex);
     (this.scene.fog as THREE.FogExp2).color.copy(this.fogColor);
     (this.scene.fog as THREE.FogExp2).density = preset.fogDensity;
 
@@ -1405,10 +1565,10 @@ export class ViceEngine {
     }
 
     let closest: VehicleEntity | null = null;
-    let bestD = 6.8 * 6.8;
+    let bestD = 9.2 * 9.2;
     for (const v of this.vehicles) {
       if (v.health <= 0) continue;
-      const grabLimit = v.kind === 'boat' || v.kind === 'plane' ? 6.8 : 4.8;
+      const grabLimit = v.kind === 'airliner' ? 9.2 : v.kind === 'jet' ? 7.6 : v.kind === 'boat' || v.kind === 'plane' ? 6.8 : 4.8;
       const dSq = (v.x - this.playerX) ** 2 + (v.z - this.playerZ) ** 2;
       if (dSq < grabLimit * grabLimit && dSq < bestD) {
         bestD = dSq;
@@ -1425,10 +1585,14 @@ export class ViceEngine {
         this.totalRespect += 500;
         this.audio.playChime(true);
         this.showToast('DISCOVERED: Valkyrie Apex X-6 (295 MPH Prototype)! +500 Respect', 'cyan');
+      } else if (closest.kind === 'jet') {
+        this.showToast('Fighter Jet: W Afterburner · A/D Roll · SPACE Climb · CLICK Twin Cannons!', 'cyan');
+      } else if (closest.kind === 'airliner') {
+        this.showToast('Wide-Body Airliner: W Thrust · A/D Bank · SPACE Takeoff/Climb · SHIFT Descend', 'cyan');
       } else if (closest.kind === 'plane') {
         this.showToast('Flight: W Throttle · A/D Bank · SPACE Climb · SHIFT Descend', 'cyan');
       } else if (closest.kind === 'boat') {
-        this.showToast('Offshore Boat: Head East across the ocean to find Key Leonida Island!', 'cyan');
+        this.showToast(`Offshore Boat: Head East across the water toward ${this.world.islands[0].name}!`, 'cyan');
       }
       closest.occupiedBy = 'player';
       closest.sirenOn = false;
@@ -1438,6 +1602,92 @@ export class ViceEngine {
       this.camYawOffset = 0;
       this.audio.playImpact(0.6);
       this.pushHud(true);
+    }
+  }
+
+  public fireJetCannons(): void {
+    const v = this.activeVehicle;
+    if (!v || v.kind !== 'jet' || this.wasted || this.busted || this.paused) return;
+    const now = performance.now();
+    if (now - this.lastShotMs < 110) return;
+    this.lastShotMs = now;
+
+    this.audio.playGunshot('smg');
+    this.camShake = Math.max(this.camShake, 0.12);
+
+    const cosP = Math.cos(v.pitch);
+    _v2.set(Math.sin(v.heading) * cosP, Math.sin(v.pitch), Math.cos(v.heading) * cosP).normalize();
+    const rightX = Math.cos(v.heading);
+    const rightZ = -Math.sin(v.heading);
+
+    for (const side of [-1.15, 1.15]) {
+      const originX = v.x + _v2.x * 4.0 + rightX * side;
+      const originY = v.y + 1.0 + _v2.y * 4.0;
+      const originZ = v.z + _v2.z * 4.0 + rightZ * side;
+
+      let hitDist = 140;
+      let hitVeh: VehicleEntity | null = null;
+      let hitHunter: HunterEntity | null = null;
+
+      for (const other of this.vehicles) {
+        if (other === v || other.health <= 0) continue;
+        const ox = other.x - originX;
+        const oy = other.y + 1.0 - originY;
+        const oz = other.z - originZ;
+        const proj = ox * _v2.x + oy * _v2.y + oz * _v2.z;
+        if (proj > 0 && proj < hitDist) {
+          const perpSq = ox * ox + oy * oy + oz * oz - proj * proj;
+          if (perpSq < 7.5) {
+            hitDist = proj;
+            hitVeh = other;
+          }
+        }
+      }
+
+      for (const h of this.hunters) {
+        if (!h.alive) continue;
+        const hx = h.x - originX;
+        const hy = h.y + 1.0 - originY;
+        const hz = h.z - originZ;
+        const proj = hx * _v2.x + hy * _v2.y + hz * _v2.z;
+        if (proj > 0 && proj < hitDist) {
+          const perpSq = hx * hx + hy * hy + hz * hz - proj * proj;
+          if (perpSq < 4.0) {
+            hitDist = proj;
+            hitHunter = h;
+            hitVeh = null;
+          }
+        }
+      }
+
+      const endX = originX + _v2.x * hitDist;
+      const endY = originY + _v2.y * hitDist;
+      const endZ = originZ + _v2.z * hitDist;
+
+      if (hitVeh) {
+        this.spawnBurst(endX, endY, endZ, 0xf97316, 6);
+        this.applyVehicleDamage(hitVeh, 45);
+        this.addWanted(1);
+      } else if (hitHunter) {
+        this.spawnBurst(endX, endY, endZ, 0xef4444, 5);
+        hitHunter.health -= 45;
+        if (hitHunter.health <= 0) {
+          hitHunter.alive = false;
+          hitHunter.respawnTimer = 26;
+          hitHunter.skiffMesh.visible = false;
+          hitHunter.rig.group.rotation.x = Math.PI / 2;
+          this.cash += 450;
+        }
+      }
+
+      const tGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(originX, originY, originZ),
+        new THREE.Vector3(endX, endY, endZ),
+      ]);
+      const tMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
+      const line = new THREE.Line(tGeo, tMat);
+      this.scene.add(line);
+      this.tracers.push({ line, life: 0.08 });
     }
   }
 
@@ -2233,9 +2483,18 @@ export class ViceEngine {
         continue;
       }
 
-      // Specialized Fixed-Wing Amphibious Plane Simulation
-      if (v.kind === 'plane') {
-        const surfY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.34;
+      // Specialized Fixed-Wing Aircraft Simulation (Prop Seaplane, Fighter Jet & Commercial Airliner) + Full Ramp Climb/Launch!
+      if (this.isAircraft(v.kind)) {
+        const isJet = v.kind === 'jet';
+        const isAirliner = v.kind === 'airliner';
+        const baseSurfY = this.isOnLand(v.x, v.z)
+          ? this.getGroundHeightAt(v.x, v.z, v.y)
+          : v.kind === 'plane'
+          ? -0.34
+          : 0.05;
+        const rampEval = this.evaluateRampForVehicle(v, baseSurfY);
+        const surfY = rampEval.groundY;
+
         if (v.occupiedBy === 'player') {
           let throttle = 0;
           let steer = 0;
@@ -2252,33 +2511,39 @@ export class ViceEngine {
           if (throttle > 0.05) {
             v.speed += v.accel * healthFactor * throttle * dt;
           } else if (throttle < -0.05) {
-            const brake = v.y <= surfY + 0.35 ? 34 : 20;
+            const brake = v.y <= surfY + 0.4 ? (isJet ? 58 : 36) : 24;
             v.speed += brake * throttle * dt;
           } else {
-            // Gentle aerodynamic drag in flight (keeps cruise glide effortless)
-            v.speed *= Math.exp((v.y > surfY + 0.5 ? -0.22 : -1.1) * dt);
+            v.speed *= Math.exp((v.y > surfY + 0.5 ? -0.18 : -1.0) * dt);
           }
-          const minSpd = v.y > surfY + 0.6 ? 12 : -10;
+          const minSpd = v.y > surfY + 0.6 ? (isJet ? 28 : isAirliner ? 22 : 12) : -12;
           v.speed = THREE.MathUtils.clamp(v.speed, minSpd, effectiveMaxSpeed);
 
           v.steerAngle = THREE.MathUtils.damp(v.steerAngle, steer * 0.85, 6, dt);
-          const turnRate = v.y > surfY + 0.5 ? 1.25 : 1.55 * Math.min(1, Math.abs(v.speed) / 8);
+          const turnRate =
+            v.y > surfY + 0.5
+              ? isJet
+                ? 1.75
+                : isAirliner
+                ? 0.82
+                : 1.25
+              : 1.55 * Math.min(1, Math.abs(v.speed) / 8);
           if (Math.abs(v.speed) > 0.5) {
             v.heading += v.steerAngle * turnRate * (v.speed >= 0 ? 1 : -1) * dt;
           }
 
-          // Pitch & altitude lift
-          const airbornCapable = v.speed > 24;
+          const takeoffSpd = isJet ? 30 : isAirliner ? 28 : 22;
+          const airbornCapable = v.speed > takeoffSpd;
           const targetPitch =
-            pitchInput !== 0 && airbornCapable
-              ? pitchInput * 0.44
-              : v.y > surfY + 0.8
-              ? 0.0
+            rampEval.onRampSurface && v.y <= surfY + 0.45 && pitchInput <= 0
+              ? -rampEval.activeRampPitch
+              : pitchInput !== 0 && airbornCapable
+              ? pitchInput * (isJet ? 0.58 : isAirliner ? 0.34 : 0.44)
               : 0.0;
-          v.pitch = THREE.MathUtils.damp(v.pitch, targetPitch, 4.5, dt);
+          v.pitch = THREE.MathUtils.damp(v.pitch, targetPitch, rampEval.onRampSurface ? 12 : 4.8, dt);
           v.roll = THREE.MathUtils.damp(
             v.roll,
-            v.y > surfY + 0.5 ? -v.steerAngle * 0.58 : -v.steerAngle * 0.08,
+            v.y > surfY + 0.5 ? -v.steerAngle * (isJet ? 0.78 : isAirliner ? 0.38 : 0.58) : -v.steerAngle * 0.08,
             6,
             dt
           );
@@ -2287,25 +2552,41 @@ export class ViceEngine {
           v.vx = THREE.MathUtils.damp(v.vx, Math.sin(v.heading) * horizSpd, 6, dt);
           v.vz = THREE.MathUtils.damp(v.vz, Math.cos(v.heading) * horizSpd, 6, dt);
 
-          if (airbornCapable && (pitchInput > 0 || v.y > surfY + 0.35)) {
-            const liftVy = Math.sin(v.pitch) * v.speed + (pitchInput > 0 ? 5.5 : 0);
-            const stallDrop = v.speed < 21 ? -7.5 : 0;
+          if (rampEval.launchVy > 0 && !v.onRamp) {
+            v.vy = Math.max(v.vy, rampEval.launchVy);
+            v.onRamp = true;
+          } else if (rampEval.onRampSurface && v.y <= surfY + 0.45 && rampEval.climbVy > 0) {
+            v.vy = Math.max(v.vy, rampEval.climbVy);
+          } else if (airbornCapable && (pitchInput > 0 || v.y > surfY + 0.4)) {
+            const liftVy = Math.sin(v.pitch) * v.speed + (pitchInput > 0 ? (isJet ? 9.5 : 5.5) : 0);
+            const stallDrop = v.speed < takeoffSpd - 3 ? -7.5 : 0;
             v.vy = THREE.MathUtils.damp(v.vy, liftVy + stallDrop, 5, dt);
           } else {
             v.vy -= 18 * dt;
           }
+
+          if (v.rig.afterburnerMats) {
+            const ratio = Math.abs(v.speed) / v.maxSpeed;
+            for (const mat of v.rig.afterburnerMats) {
+              mat.emissiveIntensity = 1.4 + ratio * (isJet ? 6.5 : 3.2);
+            }
+            if (isJet && ratio > 0.55 && Math.random() < 0.65) {
+              const fwdX = Math.sin(v.heading);
+              const fwdZ = Math.cos(v.heading);
+              this.spawnBurst(v.x - fwdX * 4.4, v.y + 1.0, v.z - fwdZ * 4.4, 0x38bdf8, 1);
+            }
+          }
         } else if (v.occupiedBy === 'npc') {
           if (v.y > 5) {
-            // Sky patrol cruising high over the coast & Atlantic toward Key Leonida
-            v.heading += 0.14 * dt;
-            v.speed = THREE.MathUtils.damp(v.speed, 44, 3, dt);
+            v.heading += (isJet ? 0.18 : isAirliner ? 0.08 : 0.14) * dt;
+            const cruiseSpd = isJet ? 84 : isAirliner ? 62 : 44;
+            v.speed = THREE.MathUtils.damp(v.speed, cruiseSpd, 3, dt);
             v.vx = Math.sin(v.heading) * v.speed;
             v.vz = Math.cos(v.heading) * v.speed;
             v.vy = Math.sin(this.elapsed * 0.7) * 0.8;
             v.pitch = 0;
-            v.roll = -0.14;
+            v.roll = isJet ? -0.22 : -0.1;
           } else {
-            // Parked runway plane ready to hijack
             v.vx *= Math.exp(-4 * dt);
             v.vz *= Math.exp(-4 * dt);
             v.vy = Math.max(0, v.vy - 18 * dt);
@@ -2318,7 +2599,7 @@ export class ViceEngine {
           v.vz *= Math.exp(-1.5 * dt);
           v.vy -= 18 * dt;
           v.speed = Math.hypot(v.vx, v.vz);
-          v.pitch = THREE.MathUtils.damp(v.pitch, 0, 5, dt);
+          v.pitch = THREE.MathUtils.damp(v.pitch, rampEval.onRampSurface ? -rampEval.activeRampPitch : 0, 6, dt);
           v.roll = THREE.MathUtils.damp(v.roll, 0, 5, dt);
         }
 
@@ -2327,8 +2608,8 @@ export class ViceEngine {
         const hit = this.resolveVehicleWorld(nextX, nextZ, v.y, v.heading, 'plane');
         if (hit.collided) {
           const vn = v.vx * hit.nx + v.vz * hit.nz;
-          if (vn < -10) {
-            this.applyVehicleDamage(v, -vn * 0.45);
+          if (vn < -14) {
+            this.applyVehicleDamage(v, -vn * 0.4);
             if (v.health <= 0) continue;
           }
           if (vn < 0) {
@@ -2341,12 +2622,21 @@ export class ViceEngine {
         }
         v.x = hit.x;
         v.z = hit.z;
-        const groundPlaneY = this.isOnLand(v.x, v.z) ? this.getGroundHeightAt(v.x, v.z, v.y) : -0.34;
-        v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, groundPlaneY, 145);
+        const baseLandY = this.isOnLand(v.x, v.z)
+          ? this.getGroundHeightAt(v.x, v.z, v.y)
+          : v.kind === 'plane'
+          ? -0.34
+          : 0.05;
+        const postRamp = this.evaluateRampForVehicle(v, baseLandY);
+        const groundPlaneY = postRamp.groundY;
+        v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, groundPlaneY, 210);
+        if (!postRamp.onRampSurface && v.y <= groundPlaneY + 0.15 && groundPlaneY <= 1.2) {
+          v.onRamp = false;
+        }
         if (v.y <= groundPlaneY + 0.01 && v.vy < 0) {
           v.y = groundPlaneY;
           v.vy = 0;
-          if (v.occupiedBy === 'player' && v.pitch < 0) {
+          if (v.occupiedBy === 'player' && v.pitch < 0 && !postRamp.onRampSurface) {
             v.pitch = 0;
           }
         }
@@ -2354,6 +2644,9 @@ export class ViceEngine {
         if (v.rig.propellerGroup) {
           const propRate = v.occupiedBy === 'player' || v.y > groundPlaneY + 0.5 ? 24 + Math.abs(v.speed) * 0.8 : 0;
           v.rig.propellerGroup.rotation.z += propRate * dt;
+        }
+        for (const w of v.rig.wheels) {
+          if (v.y <= groundPlaneY + 0.3) w.rotation.x += v.speed * dt * 1.4;
         }
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.order = 'YXZ';
@@ -2678,40 +2971,23 @@ export class ViceEngine {
         }
       }
 
-      let groundY = this.getGroundHeightAt(v.x, v.z, v.y);
+      const baseGroundY = this.getGroundHeightAt(v.x, v.z, v.y);
+      const rampEval = this.evaluateRampForVehicle(v, baseGroundY);
+      const groundY = rampEval.groundY;
+      const activeRampPitch = rampEval.activeRampPitch;
       let launchedThisFrame = false;
-      let activeRampPitch = 0;
-      for (const ramp of this.world.ramps) {
-        const dx = v.x - ramp.x;
-        const dz = v.z - ramp.z;
-        const cos = Math.cos(ramp.angleY);
-        const sin = Math.sin(ramp.angleY);
-        const lx = dx * cos - dz * sin;
-        const lz = dx * sin + dz * cos;
-        if (Math.abs(lx) < ramp.width * 0.56 && Math.abs(lz) < ramp.length * 0.52) {
-          const halfL = ramp.length * 0.5;
-          const distRatio = Math.abs(lz) / halfL;
-          const slopeFrac = THREE.MathUtils.clamp((1 - distRatio) / 0.86, 0, 1);
-          const surfY = slopeFrac * ramp.height;
-          if (v.y >= surfY - 0.65 || distRatio > 0.72) {
-            groundY = Math.max(groundY, surfY);
-            if (distRatio > 0.14) {
-              const slopeTan = ramp.height / (halfL * 0.86);
-              const gradLocalZ = lz < 0 ? slopeTan : -slopeTan;
-              const worldGradX = sin * gradLocalZ;
-              const worldGradZ = cos * gradLocalZ;
-              const carPitchUp = worldGradX * Math.sin(v.heading) + worldGradZ * Math.cos(v.heading);
-              activeRampPitch = -Math.atan(carPitchUp);
-            }
-            if (distRatio < 0.24 && Math.abs(v.speed) > 13 && !v.onRamp) {
-              v.vy = Math.min(16.5, Math.abs(v.speed) * 0.36);
-              v.onRamp = true;
-              launchedThisFrame = true;
-            }
-          }
-        }
+
+      if (rampEval.launchVy > 0 && !v.onRamp) {
+        v.vy = Math.max(v.vy, rampEval.launchVy);
+        v.onRamp = true;
+        launchedThisFrame = true;
+      } else if (rampEval.onRampSurface && v.y <= groundY + 0.45 && rampEval.climbVy > 0) {
+        v.vy = Math.max(v.vy, rampEval.climbVy);
       }
-      if (!launchedThisFrame && v.y <= groundY + 0.15 && groundY <= 0.6) v.onRamp = false;
+
+      if (!launchedThisFrame && !rampEval.onRampSurface && v.y <= groundY + 0.15 && groundY <= 1.2) {
+        v.onRamp = false;
+      }
 
       v.vy -= 22 * dt;
       v.y += v.vy * dt;
@@ -2994,23 +3270,23 @@ export class ViceEngine {
       }
     }
 
-    // Island Discovery Milestones (Key Leonida & Isla Cayo Leonida)
+    // Island Discovery Milestones
     const curIsland = this.getIslandAt(this.playerX, this.playerZ);
     if (curIsland && this.playerY < 8) {
-      if (curIsland.name === 'Key Leonida Island' && !this.discoveredIsland) {
+      if (curIsland === this.world.islands[0] && !this.discoveredIsland) {
         this.discoveredIsland = true;
         this.cash += 5000;
         this.totalRespect += 750;
         this.audio.playChime(true);
-        this.showToast('DISCOVERED: Key Leonida Island! +$5,000 & +750 Respect', 'emerald');
-        this.pushChatMessage('System', 'system', 'Charted Key Leonida Island (+$5,000).');
-      } else if (curIsland.name === 'Isla Cayo Leonida' && !this.discoveredCayoIsland) {
+        this.showToast(`DISCOVERED: ${curIsland.name}! +$5,000 & +750 Respect`, 'emerald');
+        this.pushChatMessage('System', 'system', `Charted ${curIsland.name} (+$5,000).`);
+      } else if (curIsland === this.world.islands[1] && !this.discoveredCayoIsland) {
         this.discoveredCayoIsland = true;
         this.cash += 5500;
         this.totalRespect += 850;
         this.audio.playChime(true);
-        this.showToast('DISCOVERED: Isla Cayo Leonida! +$5,500 & +850 Respect', 'emerald');
-        this.pushChatMessage('System', 'system', 'Charted Isla Cayo Leonida! Watch out for rival treasure hunters.');
+        this.showToast(`DISCOVERED: ${curIsland.name}! +$5,500 & +850 Respect`, 'emerald');
+        this.pushChatMessage('System', 'system', `Charted ${curIsland.name}! Watch out for rival treasure hunters.`);
       }
     }
 
@@ -3103,7 +3379,7 @@ export class ViceEngine {
       }
 
       // Knocked down if rammed by player's fast car
-      if (this.activeVehicle && Math.abs(this.activeVehicle.speed) > 9 && this.activeVehicle.kind !== 'plane') {
+      if (this.activeVehicle && Math.abs(this.activeVehicle.speed) > 9 && !this.isAircraft(this.activeVehicle.kind)) {
         const dSq = (h.x - this.activeVehicle.x) ** 2 + (h.z - this.activeVehicle.z) ** 2;
         if (dSq < 2.4 * 2.4 && Math.abs(h.y - this.activeVehicle.y) < 2.2) {
           h.alive = false;
@@ -3273,13 +3549,78 @@ export class ViceEngine {
   }
 
   private isOnMainland(x: number, z: number): boolean {
-    return x <= this.world.shorelineX && z >= -202 && z <= 162;
+    const mb = this.world.mainlandBounds;
+    return x >= mb.minX && x <= mb.maxX && z >= mb.minZ && z <= mb.maxZ;
   }
 
   private isOnLand(x: number, z: number): boolean {
     const pier = this.world.pierBounds;
     const onPier = x >= pier.minX - 3 && x <= pier.maxX && z >= pier.minZ && z <= pier.maxZ;
     return this.isOnMainland(x, z) || onPier || this.isOnIsland(x, z);
+  }
+
+  private evaluateRampForVehicle(
+    v: VehicleEntity,
+    baseGroundY: number
+  ): { groundY: number; activeRampPitch: number; climbVy: number; launchVy: number; onRampSurface: boolean } {
+    let groundY = baseGroundY;
+    let activeRampPitch = 0;
+    let climbVy = 0;
+    let launchVy = 0;
+    let onRampSurface = false;
+
+    const halfWB = v.kind === 'airliner' ? 4.0 : v.kind === 'jet' ? 2.4 : v.kind === 'plane' ? 1.8 : 1.45;
+    const fwdX = Math.sin(v.heading);
+    const fwdZ = Math.cos(v.heading);
+
+    for (const ramp of this.world.ramps) {
+      const cos = Math.cos(ramp.angleY);
+      const sin = Math.sin(ramp.angleY);
+      const halfL = ramp.length * 0.5;
+      const halfW = ramp.width * (this.isAircraft(v.kind) ? 0.65 : 0.58);
+
+      for (const sampleOff of [-halfWB, 0, halfWB]) {
+        const sx = v.x + fwdX * sampleOff;
+        const sz = v.z + fwdZ * sampleOff;
+        const dx = sx - ramp.x;
+        const dz = sz - ramp.z;
+        const lx = dx * cos - dz * sin;
+        const lz = dx * sin + dz * cos;
+
+        if (Math.abs(lx) < halfW && Math.abs(lz) < halfL * 1.06) {
+          const distRatio = Math.abs(lz) / halfL;
+          const slopeFrac = THREE.MathUtils.clamp((1 - distRatio) / 0.86, 0, 1);
+          const surfY = ramp.baseY + slopeFrac * ramp.height;
+          // Robust approach check: fast cars & planes cleanly climb from ramp entry without tunneling under!
+          if (v.y >= surfY - 1.45 || v.y <= ramp.baseY + 1.35 || distRatio > 0.64) {
+            onRampSurface = true;
+            if (surfY > groundY) {
+              groundY = surfY;
+            }
+            if (distRatio > 0.12) {
+              const slopeTan = ramp.height / (halfL * 0.86);
+              const gradLocalZ = lz < 0 ? slopeTan : -slopeTan;
+              const worldGradX = sin * gradLocalZ;
+              const worldGradZ = cos * gradLocalZ;
+              const carPitchUp = worldGradX * fwdX + worldGradZ * fwdZ;
+              const pitchCand = -Math.atan(carPitchUp);
+              if (Math.abs(pitchCand) > Math.abs(activeRampPitch)) {
+                activeRampPitch = pitchCand;
+              }
+              if (carPitchUp > 0 && v.speed > 2) {
+                climbVy = Math.max(climbVy, carPitchUp * Math.abs(v.speed) * 1.05);
+              }
+            }
+            if (distRatio < 0.28 && Math.abs(v.speed) > 10) {
+              const maxLaunch = v.kind === 'jet' ? 24 : v.kind === 'hypercar' ? 20 : 16.5;
+              launchVy = Math.max(launchVy, Math.min(maxLaunch, Math.max(6.5, Math.abs(v.speed) * 0.36)));
+            }
+          }
+        }
+      }
+    }
+
+    return { groundY, activeRampPitch, climbVy, launchVy, onRampSurface };
   }
 
   private getGroundHeightAt(x: number, z: number, currentY: number): number {
@@ -3296,7 +3637,7 @@ export class ViceEngine {
       }
     }
 
-    // All Offshore Islands (Key Leonida & Isla Cayo Leonida) terrain plateau, docks & airstrips
+    // All Offshore Islands terrain plateau, docks & airstrips
     for (const isl of this.world.islands) {
       const d = isl.dockBounds;
       if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
@@ -3313,10 +3654,11 @@ export class ViceEngine {
       }
     }
 
-    // Vice Beach Mainland Airstrip
-    const mw = this.world.mainlandAirstrip;
-    if (x >= mw.minX && x <= mw.maxX && z >= mw.minZ && z <= mw.maxZ) {
-      groundY = Math.max(groundY, 0.13);
+    // All Mainland Airstrips & International Airport
+    for (const mw of this.world.mainlandAirstrips) {
+      if (x >= mw.minX && x <= mw.maxX && z >= mw.minZ && z <= mw.maxZ) {
+        groundY = Math.max(groundY, mw.topY);
+      }
     }
 
     // Vice Plaza raised circular terrace
@@ -3332,7 +3674,7 @@ export class ViceEngine {
       }
     }
 
-    // Bidirectional Stunt Ramps (climbable from either end, forwards or backwards!)
+    // Bidirectional Stunt & Takeoff Ramps (seated cleanly at ramp.baseY)
     for (const ramp of this.world.ramps) {
       const dx = x - ramp.x;
       const dz = z - ramp.z;
@@ -3340,11 +3682,11 @@ export class ViceEngine {
       const sin = Math.sin(ramp.angleY);
       const lx = dx * cos - dz * sin;
       const lz = dx * sin + dz * cos;
-      if (Math.abs(lx) < ramp.width * 0.54 && Math.abs(lz) < ramp.length * 0.52) {
+      if (Math.abs(lx) < ramp.width * 0.56 && Math.abs(lz) < ramp.length * 0.54) {
         const distRatio = Math.abs(lz) / (ramp.length * 0.5);
         const slopeFrac = THREE.MathUtils.clamp((1 - distRatio) / 0.86, 0, 1);
-        const surfY = slopeFrac * ramp.height;
-        if (currentY >= surfY - 0.65 || distRatio > 0.72) {
+        const surfY = ramp.baseY + slopeFrac * ramp.height;
+        if (currentY >= surfY - 1.25 || currentY <= ramp.baseY + 0.95 || distRatio > 0.68) {
           groundY = Math.max(groundY, surfY);
         }
       }
@@ -3471,7 +3813,7 @@ export class ViceEngine {
       }
     } else if (mode === 'boat') {
       // Boats stay in deep water outside mainland shoreline & all island beaches & piers
-      if (rx < this.world.shorelineX + radius + 1.4 && rz > -210 && rz < 170) {
+      if (rx < this.world.shorelineX + radius + 1.4 && rz > -430 && rz < 415) {
         rx = this.world.shorelineX + radius + 1.4;
         recordHit(1, 0);
       }
@@ -3806,12 +4148,21 @@ export class ViceEngine {
 
     const baseHeading = inCar ? this.activeVehicle!.heading + this.camYawOffset : this.camYawOffset;
     const vehKind = this.activeVehicle?.kind;
+    const flyingCraft = this.isAircraft(vehKind);
     const dist = interior
       ? inCar
         ? 4.4
         : 2.65
       : inCar
-      ? vehKind === 'plane'
+      ? vehKind === 'airliner'
+        ? this.cameraMode === 'cinematic'
+          ? 30.0
+          : 23.0 + speedRatio * 5.0
+        : vehKind === 'jet'
+        ? this.cameraMode === 'cinematic'
+          ? 21.0
+          : 16.5 + speedRatio * 4.2
+        : vehKind === 'plane'
         ? this.cameraMode === 'cinematic'
           ? 19.0
           : 14.5 + speedRatio * 3.5
@@ -3828,7 +4179,11 @@ export class ViceEngine {
         ? 1.95
         : 1.65
       : inCar
-      ? vehKind === 'plane'
+      ? vehKind === 'airliner'
+        ? 7.2
+        : vehKind === 'jet'
+        ? 5.2
+        : vehKind === 'plane'
         ? 4.8
         : vehKind === 'boat'
         ? 3.7
@@ -3838,7 +4193,7 @@ export class ViceEngine {
       : 2.55;
 
     const targetCamX = this.playerX - Math.sin(baseHeading) * dist;
-    let targetCamY = this.playerY + height + this.camPitch * (interior ? 1.8 : vehKind === 'plane' ? 5.0 : 4.0);
+    let targetCamY = this.playerY + height + this.camPitch * (interior ? 1.8 : flyingCraft ? 5.2 : 4.0);
     if (interior) {
       targetCamY = Math.min(interior.ceilingY - 0.55, targetCamY);
     }
@@ -3849,9 +4204,9 @@ export class ViceEngine {
     this.camCurrentPos.y = THREE.MathUtils.damp(this.camCurrentPos.y, _v3.y, 9, dt);
     this.camCurrentPos.z = THREE.MathUtils.damp(this.camCurrentPos.z, _v3.z, 9, dt);
 
-    const lookAhead = inCar ? (vehKind === 'plane' ? 9.0 : 4.5) : 2.2;
+    const lookAhead = inCar ? (vehKind === 'airliner' ? 14.0 : flyingCraft ? 10.0 : 4.5) : 2.2;
     const targetLookX = this.playerX + Math.sin(baseHeading) * lookAhead;
-    const targetLookY = this.playerY + (inCar ? (vehKind === 'plane' ? 1.8 : 1.25) : 1.45);
+    const targetLookY = this.playerY + (inCar ? (vehKind === 'airliner' ? 2.6 : flyingCraft ? 1.8 : 1.25) : 1.45);
     const targetLookZ = this.playerZ + Math.cos(baseHeading) * lookAhead;
 
     this.camCurrentLook.x = THREE.MathUtils.damp(this.camCurrentLook.x, targetLookX, 12, dt);
@@ -3906,17 +4261,39 @@ export class ViceEngine {
     if (interior) return interior.name;
     const isl = this.getIslandAt(this.playerX, this.playerZ);
     if (isl) return isl.name;
-    if (this.activeVehicle?.kind === 'plane' && this.playerY > 5) return 'Leonida Airspace';
-    if (this.playerX > 188) return 'Atlantic Open Water';
-    const mw = this.world.mainlandAirstrip;
-    if (this.playerX >= mw.minX - 6 && this.playerX <= mw.maxX + 6 && this.playerZ >= mw.minZ - 6 && this.playerZ <= mw.maxZ + 6) {
-      return 'Vice Beach Airstrip';
+    if (this.isAircraft(this.activeVehicle?.kind) && this.playerY > 5) {
+      return this.worldId === 'neo_canyon'
+        ? 'Canyon Airspace'
+        : this.worldId === 'alpine_metro'
+        ? 'Alpine Airspace'
+        : 'Leonida Airspace';
     }
-    if (this.playerX > 125) return 'Marina Pier & Ocean';
-    if (this.playerX > 84) return 'Ocean Beach';
-    if (this.playerX > 25) return 'Ocean Drive Strip';
+    if (this.playerX > 188) {
+      return this.worldId === 'neo_canyon'
+        ? 'Canyon Oasis Sea'
+        : this.worldId === 'alpine_metro'
+        ? 'Glacial Fjord'
+        : 'Atlantic Open Water';
+    }
+    for (const mw of this.world.mainlandAirstrips) {
+      if (this.playerX >= mw.minX - 6 && this.playerX <= mw.maxX + 6 && this.playerZ >= mw.minZ - 6 && this.playerZ <= mw.maxZ + 6) {
+        return mw.name;
+      }
+    }
+    if (this.playerZ > 268) {
+      return this.playerX < -140 ? 'South Airport Sector' : 'Port Cargo Docks';
+    }
+    if (this.playerZ < -220) {
+      return this.worldId === 'neo_canyon' ? 'North Canyon Mesa' : this.worldId === 'alpine_metro' ? 'North Pine Ridge' : 'North Wynwood';
+    }
+    if (this.playerX < -140) {
+      return this.worldId === 'neo_canyon' ? 'West Mesa District' : this.worldId === 'alpine_metro' ? 'West Frost District' : 'West Midtown';
+    }
+    if (this.playerX > 125) return 'Marina Pier & Coast';
+    if (this.playerX > 84) return this.worldId === 'alpine_metro' ? 'Frosty Shore' : 'Ocean Beach';
+    if (this.playerX > 25) return this.worldId === 'neo_canyon' ? 'Redstone Strip' : this.worldId === 'alpine_metro' ? 'Harbor Boulevard' : 'Ocean Drive Strip';
     if (this.playerX > -55 && Math.abs(this.playerZ + 20) < 48) return 'Vice Plaza';
-    return 'Downtown Leonida';
+    return this.worldId === 'neo_canyon' ? 'Redstone Metro' : this.worldId === 'alpine_metro' ? 'Alpine Metro' : 'Downtown Leonida';
   }
 
   private computeTransmission(v: VehicleEntity | null): { gear: string; rpm: number } {
@@ -3938,10 +4315,10 @@ export class ViceEngine {
 
     let nearPrompt: string | null = null;
     if (!this.activeVehicle) {
-      let bestD = 6.8 * 6.8;
+      let bestD = 9.2 * 9.2;
       for (const v of this.vehicles) {
         if (v.health <= 0) continue;
-        const grabLimit = v.kind === 'boat' || v.kind === 'plane' ? 6.8 : 4.8;
+        const grabLimit = v.kind === 'airliner' ? 9.2 : v.kind === 'jet' ? 7.6 : v.kind === 'boat' || v.kind === 'plane' ? 6.8 : 4.8;
         const dSq = (v.x - this.playerX) ** 2 + (v.z - this.playerZ) ** 2;
         if (dSq < grabLimit * grabLimit && dSq < bestD) {
           bestD = dSq;
@@ -3963,6 +4340,10 @@ export class ViceEngine {
             ? 'police'
             : v.kind === 'boat'
             ? 'boat'
+            : v.kind === 'jet'
+            ? 'jet'
+            : v.kind === 'airliner'
+            ? 'airliner'
             : v.kind === 'plane'
             ? 'plane'
             : 'vehicle',
@@ -3990,7 +4371,7 @@ export class ViceEngine {
 
     const speedMph = this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 2.4) : 0;
     const altitudeM =
-      this.activeVehicle && this.activeVehicle.kind === 'plane'
+      this.activeVehicle && this.isAircraft(this.activeVehicle.kind)
         ? Math.max(0, Math.round(this.activeVehicle.y))
         : 0;
     const { gear, rpm } = this.computeTransmission(this.activeVehicle);
@@ -4001,6 +4382,7 @@ export class ViceEngine {
       wasted: this.wasted,
       busted: this.busted,
       character: this.playerCharacter,
+      worldId: this.worldId,
       health: Math.round(this.health),
       armor: Math.round(this.armor),
       cash: this.cash,

@@ -8,6 +8,7 @@ const INITIAL_HUD: HudSnapshot = {
   paused: false,
   wasted: false,
   busted: false,
+  worldId: 'vice_leonida',
   character: 'lucia',
   health: 100,
   armor: 50,

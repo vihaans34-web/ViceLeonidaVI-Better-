@@ -1,5 +1,7 @@
 export type CharacterId = 'lucia' | 'jason';
 
+export type WorldId = 'vice_leonida' | 'neo_canyon' | 'alpine_metro';
+
 export type WeaponId = 'pistol' | 'smg' | 'shotgun';
 
 export type VehicleKind =
@@ -10,7 +12,9 @@ export type VehicleKind =
   | 'suv'
   | 'sedan'
   | 'boat'
-  | 'plane';
+  | 'plane'
+  | 'jet'
+  | 'airliner';
 
 export type TimeOfDay = 'sunset' | 'night' | 'dawn' | 'day';
 
@@ -67,7 +71,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
 export interface MinimapBlip {
   x: number;
   z: number;
-  type: 'vehicle' | 'boat' | 'plane' | 'police' | 'mission' | 'ped' | 'treasure' | 'hunter';
+  type: 'vehicle' | 'boat' | 'plane' | 'jet' | 'airliner' | 'police' | 'mission' | 'ped' | 'treasure' | 'hunter';
   heading?: number;
 }
 
@@ -98,6 +102,7 @@ export interface HudSnapshot {
   wasted: boolean;
   busted: boolean;
   character: CharacterId;
+  worldId: WorldId;
   health: number;
   armor: number;
   cash: number;
@@ -155,6 +160,7 @@ export interface CircleCollider {
 export interface RampTrigger {
   x: number;
   z: number;
+  baseY: number;
   width: number;
   length: number;
   height: number;

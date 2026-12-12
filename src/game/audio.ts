@@ -127,7 +127,21 @@ export class ViceAudioEngine {
     const now = this.ctx.currentTime;
 
     if (inVehicle) {
-      if (vehicleKind === 'plane') {
+      if (vehicleKind === 'jet') {
+        const rpmNorm = Math.min(1, speedAbs / 168);
+        const freq = 95 + rpmNorm * 145;
+        this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
+        this.engineSubOsc.frequency.setTargetAtTime(freq * 1.9, now, 0.05);
+        this.engineFilter.frequency.setTargetAtTime(520 + rpmNorm * 1400, now, 0.06);
+        this.engineGain.gain.setTargetAtTime(0.1 + rpmNorm * 0.12, now, 0.06);
+      } else if (vehicleKind === 'airliner') {
+        const rpmNorm = Math.min(1, speedAbs / 115);
+        const freq = 54 + rpmNorm * 68;
+        this.engineOsc.frequency.setTargetAtTime(freq, now, 0.07);
+        this.engineSubOsc.frequency.setTargetAtTime(freq * 1.52, now, 0.07);
+        this.engineFilter.frequency.setTargetAtTime(280 + rpmNorm * 680, now, 0.08);
+        this.engineGain.gain.setTargetAtTime(0.1 + rpmNorm * 0.11, now, 0.08);
+      } else if (vehicleKind === 'plane') {
         const rpmNorm = Math.min(1, speedAbs / 78);
         const freq = 66 + rpmNorm * 82;
         this.engineOsc.frequency.setTargetAtTime(freq, now, 0.06);

@@ -31,6 +31,7 @@ import {
   MissionId,
   WEAPONS,
   WeaponId,
+  WorldId,
 } from '../game/types';
 import { Minimap } from './Minimap';
 
@@ -38,6 +39,12 @@ interface GameHudProps {
   hud: HudSnapshot;
   engineRef: React.MutableRefObject<ViceEngine | null>;
 }
+
+const WORLDS: { id: WorldId; label: string; region: string }[] = [
+  { id: 'vice_leonida', label: 'Vice Leonida', region: 'Leonida Coast · Ocean Drive' },
+  { id: 'neo_canyon', label: 'Redstone Canyon', region: 'Mesa Sector · Redstone Strip' },
+  { id: 'alpine_metro', label: 'Alpine Bay', region: 'Glacier Fjord · Harbor Blvd' },
+];
 
 const GIGS: { id: MissionId; title: string; reward: string; desc: string }[] = [
   {
@@ -79,6 +86,9 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const engine = engineRef.current;
+  const activeWorld = WORLDS.find((w) => w.id === hud.worldId) ?? WORLDS[0];
+  const isFlyingAircraft =
+    hud.vehicleKind === 'plane' || hud.vehicleKind === 'jet' || hud.vehicleKind === 'airliner';
 
   useEffect(() => {
     if (chatScrollRef.current) {
@@ -103,9 +113,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
         <div className="flex items-start justify-between gap-4">
           <div className="pointer-events-auto select-none">
             <div className="flex items-center gap-2 text-xs font-medium tracking-wider text-rose-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-              <span>Leonida Coast</span>
-              <span aria-hidden="true">·</span>
-              <span>Ocean Drive</span>
+              <span>{activeWorld.region}</span>
             </div>
             <h1 className="font-display mt-0.5 text-3xl font-bold tracking-tight text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)] sm:text-4xl">
               VICE LEONIDA <span className="text-rose-500">VI</span>
@@ -212,6 +220,27 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
 
           {titleMenuOpen ? (
             <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 shadow-2xl">
+              {/* World Selector */}
+              <div className="flex items-center gap-1 rounded-lg bg-slate-900 p-1">
+                {WORLDS.map((w) => {
+                  const active = hud.worldId === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => engine?.setWorld(w.id)}
+                      className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Protagonist Toggle */}
               <div className="flex items-center gap-1 rounded-lg bg-slate-900 p-1">
                 {(['lucia', 'jason'] as CharacterId[]).map((char) => {
@@ -270,7 +299,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 onClick={() => engine?.startGame(selectedChar)}
                 className="whitespace-nowrap shrink-0 rounded-lg bg-rose-500 px-5 py-2 font-display text-sm font-bold tracking-wide text-white transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
               >
-                Enter Vice Leonida
+                Enter {activeWorld.label}
               </button>
             </div>
           ) : (
@@ -279,7 +308,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               onClick={() => engine?.startGame(selectedChar)}
               className="whitespace-nowrap shrink-0 rounded-xl bg-rose-500/95 px-6 py-2.5 font-display text-sm font-bold tracking-wide text-white shadow-2xl transition-colors hover:bg-rose-400 focus-visible:outline-2 focus-visible:outline-rose-300"
             >
-              Play Vice Leonida
+              Play {activeWorld.label}
             </button>
           )}
         </div>
@@ -487,6 +516,28 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 ? 'Key Leonida Charted — Sail or fly southeast toward CAYO to discover Isla Cayo Leonida and claim the $15,000 Treasure Chest.'
                 : 'Follow KEY or CAYO compass markers east across the ocean by boat or plane to beat rival treasure hunters.'}
             </div>
+            <div className="mt-4">
+              <div className="mb-1.5 text-[11px] font-medium text-slate-400">Switch World</div>
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-900 p-1">
+                {WORLDS.map((w) => {
+                  const active = hud.worldId === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => engine?.setWorld(w.id)}
+                      className={`whitespace-nowrap shrink-0 rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             {pauseCreditsOpen && (
               <div className="mt-3 rounded-xl border border-white/10 bg-slate-900/90 px-4 py-3 text-center">
                 <div className="text-[11px] text-slate-400">Created By</div>
@@ -658,6 +709,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
           </div>
 
           <Minimap
+            worldId={hud.worldId}
             playerX={hud.playerX}
             playerZ={hud.playerZ}
             playerHeading={hud.playerHeading}
@@ -817,7 +869,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
             <div className="rounded-xl border border-white/15 bg-slate-950/90 px-4 py-3 text-right shadow-lg min-w-[184px]">
               <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
                 <span className="font-medium text-slate-200 truncate">{hud.vehicleName}</span>
-                {hud.vehicleKind === 'plane' ? (
+                {isFlyingAircraft ? (
                   <span className="font-mono-tabular text-[11px] font-bold text-amber-300">
                     ALT {hud.altitudeM}m
                   </span>
@@ -827,7 +879,9 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               </div>
               <div className="mt-1 flex items-baseline justify-end gap-2">
                 <span className="font-mono-tabular text-sm font-bold text-rose-400">
-                  {hud.vehicleKind === 'plane'
+                  {hud.vehicleKind === 'jet'
+                    ? 'JET'
+                    : isFlyingAircraft
                     ? 'AIR'
                     : hud.vehicleKind === 'boat'
                     ? 'SEA'
@@ -846,9 +900,11 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                   style={{ width: `${Math.round(hud.rpm * 100)}%` }}
                 />
               </div>
-              {(hud.vehicleKind === 'plane' || hud.vehicleKind === 'boat') && (
+              {(isFlyingAircraft || hud.vehicleKind === 'boat') && (
                 <div className="mt-1.5 text-[10px] font-medium text-slate-400">
-                  {hud.vehicleKind === 'plane'
+                  {hud.vehicleKind === 'jet'
+                    ? 'SPACE Climb · SHIFT Descend · CLICK Twin Cannons'
+                    : isFlyingAircraft
                     ? 'SPACE Climb · SHIFT Descend'
                     : 'W/S Throttle · A/D Rudder'}
                 </div>
