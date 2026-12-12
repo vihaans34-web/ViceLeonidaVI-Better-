@@ -1,4 +1,4 @@
-import { RadioStation, VehicleKind, WeaponId } from './types';
+import { RadioStation, VehicleKind } from './types';
 
 export class ViceAudioEngine {
   private ctx: AudioContext | null = null;
@@ -182,29 +182,6 @@ export class ViceAudioEngine {
         this.sirenGain.gain.setTargetAtTime(0, now, 0.1);
       }
     }
-  }
-
-  public playGunshot(weapon: WeaponId): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
-    const now = this.ctx.currentTime;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = weapon === 'shotgun' ? 'sawtooth' : 'triangle';
-
-    const startFreq = weapon === 'shotgun' ? 160 : weapon === 'pistol' ? 320 : 410;
-    const dur = weapon === 'shotgun' ? 0.18 : 0.09;
-
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + dur);
-
-    gain.gain.setValueAtTime(weapon === 'shotgun' ? 0.36 : 0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
   }
 
   public playImpact(strength = 1): void {

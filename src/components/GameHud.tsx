@@ -4,7 +4,6 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
-  Crosshair,
   DollarSign,
   Flag,
   Gem,
@@ -29,8 +28,6 @@ import {
   CharacterId,
   HudSnapshot,
   MissionId,
-  WEAPONS,
-  WeaponId,
   WorldId,
 } from '../game/types';
 import { Minimap } from './Minimap';
@@ -156,10 +153,10 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                   <span className="font-mono-tabular font-bold text-white">SPACE</span> Jump / Drift
                 </div>
                 <div>
-                  <span className="font-mono-tabular font-bold text-white">CLICK</span> Fire Weapon
+                  <span className="font-mono-tabular font-bold text-white">SHIFT</span> Sprint / Descend
                 </div>
                 <div>
-                  <span className="font-mono-tabular font-bold text-white">1 / 2 / 3</span> Switch Guns
+                  <span className="font-mono-tabular font-bold text-white">T / C / R</span> Time / Cam / Radio
                 </div>
                 <div>
                   <span className="font-mono-tabular font-bold text-white">DRAG / L</span> Camera Look
@@ -346,12 +343,6 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
-      {/* Center Reticle on Foot */}
-      {!hud.inVehicle && !hud.paused && (
-        <div className="pointer-events-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <div className="h-3 w-3 rounded-full border-[1.5px] border-white/95 bg-transparent shadow-[0_0_4px_rgba(0,0,0,0.65)]" />
-        </div>
-      )}
 
       {/* Pointer Lock Re-engage Hint */}
       {hud.mouseLockEnabled && !hud.pointerLocked && !hud.paused && !gigsOpen && (
@@ -475,15 +466,6 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 )}
               </div>
             )}
-
-            <div className="mt-2 flex items-center justify-end gap-2 border-t border-white/10 pt-2 text-xs text-slate-300">
-              <Crosshair className="h-3.5 w-3.5 text-rose-400" />
-              <span className="whitespace-nowrap">{WEAPONS[hud.weapon].name}</span>
-              <span className="text-slate-600" aria-hidden="true">/</span>
-              <span className="font-mono-tabular font-bold text-white">
-                {hud.ammo[hud.weapon]}/{WEAPONS[hud.weapon].ammoCapacity}
-              </span>
-            </div>
           </div>
         </div>
       </div>
@@ -756,26 +738,6 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
 
           {dockOpen && (
             <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 shadow-2xl">
-              {/* Weapon Segmented Control */}
-              <div className="flex items-center gap-1 rounded-lg bg-slate-900 p-1">
-                {(['pistol', 'smg', 'shotgun'] as WeaponId[]).map((w, idx) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => engine?.setWeapon(w)}
-                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      hud.weapon === w
-                        ? 'bg-rose-500 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {idx + 1}. {w === 'pistol' ? 'Pistol' : w === 'smg' ? 'SMG' : 'Shotgun'}
-                  </button>
-                ))}
-              </div>
-
-              <div className="h-5 w-px bg-white/10" />
-
               {/* Gigs Launcher */}
               <button
                 type="button"
@@ -902,9 +864,7 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
               </div>
               {(isFlyingAircraft || hud.vehicleKind === 'boat') && (
                 <div className="mt-1.5 text-[10px] font-medium text-slate-400">
-                  {hud.vehicleKind === 'jet'
-                    ? 'SPACE Climb · SHIFT Descend · CLICK Twin Cannons'
-                    : isFlyingAircraft
+                  {isFlyingAircraft
                     ? 'SPACE Climb · SHIFT Descend'
                     : 'W/S Throttle · A/D Rudder'}
                 </div>
@@ -944,13 +904,6 @@ export const GameHud: React.FC<GameHudProps> = ({ hud, engineRef }) => {
                 className="rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2.5 text-xs font-bold text-amber-400"
               >
                 Gigs
-              </button>
-              <button
-                type="button"
-                onClick={() => engine?.fireWeapon()}
-                className="rounded-xl border border-rose-500/50 bg-rose-500/90 px-4 py-2.5 text-xs font-bold text-white"
-              >
-                Fire
               </button>
             </div>
           )}

@@ -885,10 +885,10 @@ export function buildViceWorld(
 
           addBuilding(cx, cz + 14, swW * 0.68, 18, 18, 'artdeco', neonPalette[(bIdx + 2) % neonPalette.length]);
         } else if (zi === 4) {
-          // Enterable #2: Vice Mart & Armory (Health/Armor/Ammo Restock inside!)
+          // Enterable #2: Vice Mart & Medbay (Health & Armor Restock inside)
           addBuilding(cx, cz - 14, swW * 0.68, 18, 15, 'artdeco', neonPalette[bIdx % neonPalette.length]);
           addEnterableBuilding({
-            name: 'Vice Mart & Armory',
+            name: 'Vice Mart & Medbay',
             cx,
             cz: cz + 14,
             bw: swW * 0.68,

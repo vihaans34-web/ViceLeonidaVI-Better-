@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CharacterId, VehicleKind, WeaponId } from './types';
+import { CharacterId, VehicleKind } from './types';
 
 export interface VehicleRig {
   group: THREE.Group;
@@ -35,16 +35,7 @@ export interface CharacterRig {
   rightArm: THREE.Group;
   rightForearm: THREE.Group;
   torso: THREE.Mesh;
-  weaponMesh: THREE.Group;
-  weaponAlign?: THREE.Group;
-  pistolSlide?: THREE.Mesh;
-  muzzleFlash?: THREE.Mesh;
   baseHipY: number;
-  weaponVariants?: {
-    pistol: THREE.Group;
-    smg: THREE.Group;
-    shotgun: THREE.Group;
-  };
 }
 
 export function createVehicleMesh(
@@ -897,195 +888,6 @@ export function createCharacterMesh(
   const lArm = buildArm(-0.245, true);
   const rArm = buildArm(0.245, false);
 
-  // Detailed Realistic Weapon Variants attached cleanly in right hand
-  // weaponAlign turns the gun barrel straight ahead when the arm angles inward in two-handed stance.
-  // weaponMesh rotates +90deg on X so gun +Z (barrel) runs along forearm -Y (forward when raised)
-  // and gun +Y (top/sights) aligns with world +Y (up).
-  const weaponAlign = new THREE.Group();
-  weaponAlign.position.set(0, -0.265, 0.015);
-  const weaponMesh = new THREE.Group();
-  weaponMesh.rotation.x = Math.PI / 2;
-  weaponAlign.add(weaponMesh);
-
-  const bluedSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e2631, metalness: 0.88, roughness: 0.24 });
-  const polymerMat = new THREE.MeshStandardMaterial({ color: 0x111419, metalness: 0.08, roughness: 0.82 });
-  const chromeSteelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.94, roughness: 0.16 });
-  const boreMat = new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.95 });
-  const tritiumMat = new THREE.MeshStandardMaterial({
-    color: 0x4ade80,
-    emissive: 0x22c55e,
-    emissiveIntensity: 1.5,
-  });
-  const opticLensMat = new THREE.MeshPhysicalMaterial({
-    color: 0xef4444,
-    emissive: 0xdc2626,
-    emissiveIntensity: 0.9,
-    roughness: 0.1,
-    clearcoat: 1.0,
-  });
-  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x5c280c, roughness: 0.68, metalness: 0.04 });
-  const shellMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.44 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.22 });
-
-  // 1. Tactical 9mm Semi-Auto Pistol (~0.25m)
-  const pistolGroup = new THREE.Group();
-  const pFrame = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.026, 0.195), polymerMat);
-  pFrame.position.set(0, 0.018, 0.09);
-  const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.112, 0.048), polymerMat);
-  pGrip.position.set(0, -0.042, 0.012);
-  pGrip.rotation.x = -0.22;
-  const pMagPlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.012, 0.052), bluedSteelMat);
-  pMagPlate.position.set(0, -0.098, -0.002);
-  pMagPlate.rotation.x = -0.22;
-  const pGuardBottom = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.008, 0.052), polymerMat);
-  pGuardBottom.position.set(0, -0.016, 0.068);
-  const pGuardFront = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.028, 0.008), polymerMat);
-  pGuardFront.position.set(0, -0.003, 0.092);
-  const pTrigger = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.018, 0.008), chromeSteelMat);
-  pTrigger.position.set(0, -0.001, 0.064);
-  pTrigger.rotation.x = 0.25;
-
-  const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.034, 0.205), bluedSteelMat);
-  pistolSlide.position.set(0, 0.046, 0.095);
-  pistolSlide.castShadow = true;
-  const pEjectPort = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.014, 0.042), chromeSteelMat);
-  pEjectPort.position.set(0, 0.054, 0.105);
-  const pBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.032, 10), chromeSteelMat);
-  pBarrel.rotation.x = Math.PI / 2;
-  pBarrel.position.set(0, 0.046, 0.204);
-  const pBore = new THREE.Mesh(new THREE.CircleGeometry(0.0065, 8), boreMat);
-  pBore.position.set(0, 0.046, 0.221);
-  const pFrontSight = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.01, 0.012), tritiumMat);
-  pFrontSight.position.set(0, 0.067, 0.186);
-  const pRearSight = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.01, 0.012), bluedSteelMat);
-  pRearSight.position.set(0, 0.067, 0.012);
-  const pTacLight = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.068, 8), polymerMat);
-  pTacLight.rotation.x = Math.PI / 2;
-  pTacLight.position.set(0, 0.001, 0.155);
-  pistolGroup.add(
-    pFrame,
-    pGrip,
-    pMagPlate,
-    pGuardBottom,
-    pGuardFront,
-    pTrigger,
-    pistolSlide,
-    pEjectPort,
-    pBarrel,
-    pBore,
-    pFrontSight,
-    pRearSight,
-    pTacLight
-  );
-
-  // 2. Tactical Micro-SMG (~0.46m PDW with reflex sight, extended mag & foregrip)
-  const smgGroup = new THREE.Group();
-  const sUpper = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.054, 0.30), bluedSteelMat);
-  sUpper.position.set(0, 0.044, 0.12);
-  sUpper.castShadow = true;
-  const sRail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.012, 0.22), polymerMat);
-  sRail.position.set(0, 0.076, 0.11);
-  const sOptic = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.03, 0.058), polymerMat);
-  sOptic.position.set(0, 0.094, 0.095);
-  const sOpticGlass = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.02, 0.006), opticLensMat);
-  sOpticGlass.position.set(0, 0.096, 0.068);
-  const sLower = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.032, 0.20), polymerMat);
-  sLower.position.set(0, 0.01, 0.08);
-  const sGrip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.105, 0.044), polymerMat);
-  sGrip.position.set(0, -0.045, 0.015);
-  sGrip.rotation.x = -0.24;
-  const sMag = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.185, 0.038), bluedSteelMat);
-  sMag.position.set(0, -0.088, 0.125);
-  sMag.rotation.x = 0.16;
-  const sForegrip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.09, 8), polymerMat);
-  sForegrip.position.set(0, -0.042, 0.215);
-  const sShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.11, 10), bluedSteelMat);
-  sShroud.rotation.x = Math.PI / 2;
-  sShroud.position.set(0, 0.044, 0.315);
-  const sSuppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.11, 10), polymerMat);
-  sSuppressor.rotation.x = Math.PI / 2;
-  sSuppressor.position.set(0, 0.044, 0.385);
-  const sStock = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.055, 0.16), bluedSteelMat);
-  sStock.position.set(0, 0.028, -0.09);
-  smgGroup.add(
-    sUpper,
-    sRail,
-    sOptic,
-    sOpticGlass,
-    sLower,
-    sGrip,
-    sMag,
-    sForegrip,
-    sShroud,
-    sSuppressor,
-    sStock
-  );
-  smgGroup.visible = false;
-
-  // 3. Tactical 12-Gauge Pump Shotgun (~0.84m with wood furniture & side shell saddle)
-  const shotgunGroup = new THREE.Group();
-  const shReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.068, 0.21), bluedSteelMat);
-  shReceiver.position.set(0, 0.032, 0.105);
-  shReceiver.castShadow = true;
-  const shBolt = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.018, 0.055), chromeSteelMat);
-  shBolt.position.set(0, 0.042, 0.12);
-  const shBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.54, 10), bluedSteelMat);
-  shBarrel.rotation.x = Math.PI / 2;
-  shBarrel.position.set(0, 0.052, 0.47);
-  shBarrel.castShadow = true;
-  const shMagTube = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.44, 10), bluedSteelMat);
-  shMagTube.rotation.x = Math.PI / 2;
-  shMagTube.position.set(0, 0.022, 0.42);
-  const shClamp = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.05, 0.022), bluedSteelMat);
-  shClamp.position.set(0, 0.038, 0.60);
-  const shBead = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 6), brassMat);
-  shBead.position.set(0, 0.070, 0.725);
-  const shPump = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.19, 10), walnutMat);
-  shPump.rotation.x = Math.PI / 2;
-  shPump.position.set(0, 0.020, 0.365);
-  const shStock = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.088, 0.25), walnutMat);
-  shStock.position.set(0, 0.002, -0.10);
-  shStock.rotation.x = 0.16;
-  const shButtpad = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.094, 0.024), polymerMat);
-  shButtpad.position.set(0, -0.018, -0.22);
-  shButtpad.rotation.x = 0.16;
-  const shGuard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.026, 0.052), polymerMat);
-  shGuard.position.set(0, -0.012, 0.068);
-  // 4-shell side saddle
-  for (let si = 0; si < 4; si++) {
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.042, 6), shellMat);
-    shell.position.set(-0.028, 0.032, 0.06 + si * 0.026);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.01, 6), brassMat);
-    rim.position.set(-0.028, 0.054, 0.06 + si * 0.026);
-    shotgunGroup.add(shell, rim);
-  }
-  shotgunGroup.add(
-    shReceiver,
-    shBolt,
-    shBarrel,
-    shMagTube,
-    shClamp,
-    shBead,
-    shPump,
-    shStock,
-    shButtpad,
-    shGuard
-  );
-  shotgunGroup.visible = false;
-
-  // Compact 3D Muzzle Flash Star at Barrel Tip
-  const muzzleFlash = new THREE.Mesh(
-    new THREE.ConeGeometry(0.075, 0.19, 6),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 })
-  );
-  muzzleFlash.rotation.x = Math.PI / 2;
-  muzzleFlash.position.set(0, 0.046, 0.28);
-  muzzleFlash.visible = false;
-
-  weaponMesh.add(pistolGroup, smgGroup, shotgunGroup, muzzleFlash);
-  weaponAlign.visible = preset === 'lucia' || preset === 'jason' || preset === 'police';
-  rArm.forearm.add(weaponAlign);
-
   torsoGroup.add(lArm.arm, rArm.arm);
 
   // Realistic human height & build diversity across civilians
@@ -1113,16 +915,7 @@ export function createCharacterMesh(
     rightArm: rArm.arm,
     rightForearm: rArm.forearm,
     torso,
-    weaponMesh,
-    weaponAlign,
-    pistolSlide,
-    muzzleFlash,
     baseHipY,
-    weaponVariants: {
-      pistol: pistolGroup,
-      smg: smgGroup,
-      shotgun: shotgunGroup,
-    },
   };
 }
 
@@ -1131,10 +924,6 @@ export function animateCharacterRig(
   walkPhase: number,
   speedNorm: number,
   opts?: {
-    aiming?: boolean;
-    gunStance?: boolean;
-    weapon?: WeaponId;
-    recoil?: number;
     cowering?: boolean;
     swimming?: boolean;
     idleTime?: number;
@@ -1144,9 +933,6 @@ export function animateCharacterRig(
   const s = Math.min(1.2, Math.max(0, speedNorm));
   const idleTime = opts?.idleTime ?? 0;
   const seed = opts?.seed ?? 0;
-  const recoil = opts?.recoil ?? 0;
-  const weapon = opts?.weapon ?? 'pistol';
-  const gunStance = Boolean((opts?.gunStance || opts?.aiming) && !opts?.cowering && !opts?.swimming && rig.weaponAlign?.visible);
 
   if (opts?.swimming) {
     const stroke = idleTime * 5.5;
@@ -1162,36 +948,21 @@ export function animateCharacterRig(
     rig.rightArm.rotation.set(-1.35 - Math.cos(stroke) * 0.6, 0, 0.35);
     rig.leftForearm.rotation.set(-0.45, 0, 0);
     rig.rightForearm.rotation.set(-0.45, 0, 0);
-    if (rig.weaponAlign) rig.weaponAlign.rotation.z = 0;
-    if (rig.muzzleFlash) rig.muzzleFlash.visible = false;
     return;
   }
 
   if (s < 0.05) {
     const breath = Math.sin(idleTime * 2.0 + seed) * 0.01;
-    if (gunStance) {
-      // Grounded Two-Handed Combat Gun Stance (knees bent, lead foot forward, bladed torso)
-      rig.hips.position.y = rig.baseHipY - 0.045 + breath * 0.22;
-      rig.hips.rotation.set(0, 0.22, 0);
-      rig.torsoGroup.rotation.set(0.08 - recoil * 0.04, -0.14, 0);
-      rig.headGroup.rotation.set(-0.05, -0.08, 0);
+    // Natural calm standing idle
+    rig.hips.position.y = rig.baseHipY + breath * 0.35;
+    rig.hips.rotation.set(0, 0, Math.sin(idleTime * 0.7 + seed) * 0.015);
+    rig.torsoGroup.rotation.set(breath * 0.6, Math.sin(idleTime * 0.55 + seed) * 0.03, 0);
+    rig.headGroup.rotation.set(Math.sin(idleTime * 0.8 + seed) * 0.02, Math.sin(idleTime * 0.45 + seed * 1.7) * 0.08, 0);
 
-      rig.leftLeg.rotation.set(-0.28, 0, -0.07);
-      rig.leftShin.rotation.x = 0.34;
-      rig.rightLeg.rotation.set(0.24, 0, 0.07);
-      rig.rightShin.rotation.x = 0.22;
-    } else {
-      // Natural calm standing idle
-      rig.hips.position.y = rig.baseHipY + breath * 0.35;
-      rig.hips.rotation.set(0, 0, Math.sin(idleTime * 0.7 + seed) * 0.015);
-      rig.torsoGroup.rotation.set(breath * 0.6, Math.sin(idleTime * 0.55 + seed) * 0.03, 0);
-      rig.headGroup.rotation.set(Math.sin(idleTime * 0.8 + seed) * 0.02, Math.sin(idleTime * 0.45 + seed * 1.7) * 0.08, 0);
-
-      rig.leftLeg.rotation.set(0.02, 0, 0);
-      rig.leftShin.rotation.x = 0.04;
-      rig.rightLeg.rotation.set(-0.02, 0, 0);
-      rig.rightShin.rotation.x = 0.04;
-    }
+    rig.leftLeg.rotation.set(0.02, 0, 0);
+    rig.leftShin.rotation.x = 0.04;
+    rig.rightLeg.rotation.set(-0.02, 0, 0);
+    rig.rightShin.rotation.x = 0.04;
   } else {
     // Articulated walk / sprint kinematics
     const strideAmp = THREE.MathUtils.lerp(0.36, 0.70, Math.min(1, s));
@@ -1199,15 +970,10 @@ export function animateCharacterRig(
     const swingR = -swingL;
 
     rig.hips.position.y = rig.baseHipY - (1 - Math.abs(Math.cos(walkPhase))) * 0.04 * Math.min(1, s);
-    rig.hips.rotation.set(0, gunStance ? 0.16 : Math.sin(walkPhase) * 0.075 * Math.min(1, s), Math.cos(walkPhase) * 0.02 * Math.min(1, s));
+    rig.hips.rotation.set(0, Math.sin(walkPhase) * 0.075 * Math.min(1, s), Math.cos(walkPhase) * 0.02 * Math.min(1, s));
 
-    if (gunStance) {
-      rig.torsoGroup.rotation.set(0.09 - recoil * 0.04, -0.08 + Math.sin(walkPhase) * 0.03, 0);
-      rig.headGroup.rotation.set(-0.04, -0.08, 0);
-    } else {
-      rig.torsoGroup.rotation.set(THREE.MathUtils.lerp(0.04, 0.16, Math.max(0, s - 0.5) * 2), -Math.sin(walkPhase) * 0.095 * Math.min(1, s), 0);
-      rig.headGroup.rotation.set(-rig.torsoGroup.rotation.x * 0.5, Math.sin(walkPhase) * 0.03, 0);
-    }
+    rig.torsoGroup.rotation.set(THREE.MathUtils.lerp(0.04, 0.16, Math.max(0, s - 0.5) * 2), -Math.sin(walkPhase) * 0.095 * Math.min(1, s), 0);
+    rig.headGroup.rotation.set(-rig.torsoGroup.rotation.x * 0.5, Math.sin(walkPhase) * 0.03, 0);
 
     rig.leftLeg.rotation.set(-swingL, 0, 0);
     rig.rightLeg.rotation.set(-swingR, 0, 0);
@@ -1217,71 +983,20 @@ export function animateCharacterRig(
     rig.rightShin.rotation.x = kneeR;
   }
 
-  // Arms & Two-Handed Weapon Holding Pose
-  if (gunStance) {
-    const aimRaise = opts?.aiming ? 0.08 : 0;
-    const kick = recoil * 0.17;
-    const walkBob = s >= 0.05 ? Math.sin(walkPhase * 2) * 0.025 : 0;
-
-    rig.rightArm.rotation.set(-1.28 - aimRaise - kick * 0.65 + walkBob, 0, -0.32);
-    rig.rightForearm.rotation.set(-0.26 + aimRaise * 0.4 - kick * 0.9, 0, -0.24);
-
-    if (weapon === 'smg' || weapon === 'shotgun') {
-      // Support hand grips forward handguard / pump forend
-      rig.leftArm.rotation.set(-1.18 - aimRaise - kick * 0.3 + walkBob, 0, 0.28);
-      rig.leftForearm.rotation.set(-0.36 - kick * 0.4, 0, 0.24);
-    } else {
-      // Classic two-handed Weaver/Isosceles support hand wrapping pistol grip
-      rig.leftArm.rotation.set(-1.05 - aimRaise - kick * 0.35 + walkBob, 0, 0.36);
-      rig.leftForearm.rotation.set(-0.52 - kick * 0.45, 0, 0.34);
-    }
-
-    if (rig.weaponAlign) {
-      rig.weaponAlign.rotation.z = 0.48;
-    }
-    if (rig.pistolSlide) {
-      rig.pistolSlide.position.z = 0.095 - recoil * 0.045;
-    }
-    if (rig.muzzleFlash) {
-      rig.muzzleFlash.visible = recoil > 0.66;
-      if (rig.muzzleFlash.visible) {
-        const mzZ = weapon === 'shotgun' ? 0.78 : weapon === 'smg' ? 0.47 : 0.27;
-        const mzY = weapon === 'shotgun' ? 0.052 : 0.045;
-        rig.muzzleFlash.position.set(0, mzY, mzZ);
-        const fScale = weapon === 'shotgun' ? 1.45 : weapon === 'smg' ? 1.1 : 0.9;
-        rig.muzzleFlash.scale.set(fScale, fScale, fScale);
-      }
-    }
+  if (s < 0.05) {
+    rig.leftArm.rotation.set(0.03, 0, -0.06);
+    rig.leftForearm.rotation.set(-0.20, 0, 0);
+    rig.rightArm.rotation.set(0.03, 0, 0.06);
+    rig.rightForearm.rotation.set(-0.20, 0, 0);
   } else {
-    if (rig.weaponAlign) rig.weaponAlign.rotation.z = 0;
-    if (rig.pistolSlide) rig.pistolSlide.position.z = 0.095;
-    if (rig.muzzleFlash) rig.muzzleFlash.visible = false;
-
-    if (s < 0.05) {
-      rig.leftArm.rotation.set(0.03, 0, -0.06);
-      rig.leftForearm.rotation.set(-0.20, 0, 0);
-      rig.rightArm.rotation.set(0.03, 0, 0.06);
-      rig.rightForearm.rotation.set(-0.20, 0, 0);
-    } else {
-      const armAmp = THREE.MathUtils.lerp(0.36, 0.70, Math.min(1, s)) * 0.78;
-      const swingL = Math.sin(walkPhase) * armAmp;
-      const swingR = -swingL;
-      rig.leftArm.rotation.set(swingL, 0, -0.07);
-      rig.leftForearm.rotation.set(-0.24 - Math.max(0, -swingL) * 0.52, 0, 0);
-      rig.rightArm.rotation.set(swingR, 0, 0.07);
-      rig.rightForearm.rotation.set(-0.24 - Math.max(0, -swingR) * 0.52, 0, 0);
-    }
+    const armAmp = THREE.MathUtils.lerp(0.36, 0.70, Math.min(1, s)) * 0.78;
+    const swingL = Math.sin(walkPhase) * armAmp;
+    const swingR = -swingL;
+    rig.leftArm.rotation.set(swingL, 0, -0.07);
+    rig.leftForearm.rotation.set(-0.24 - Math.max(0, -swingL) * 0.52, 0, 0);
+    rig.rightArm.rotation.set(swingR, 0, 0.07);
+    rig.rightForearm.rotation.set(-0.24 - Math.max(0, -swingR) * 0.52, 0, 0);
   }
-}
-
-export function setRigWeapon(rig: CharacterRig, weapon: WeaponId | null): void {
-  if (rig.weaponAlign) {
-    rig.weaponAlign.visible = weapon !== null;
-  }
-  if (!rig.weaponVariants) return;
-  rig.weaponVariants.pistol.visible = weapon === 'pistol';
-  rig.weaponVariants.smg.visible = weapon === 'smg';
-  rig.weaponVariants.shotgun.visible = weapon === 'shotgun';
 }
 
 export function createYachtMesh(): THREE.Group {
@@ -1832,12 +1547,12 @@ function createFighterJetMesh(
   leftWing.scale.x = -1;
   bodyGroup.add(rightWing, leftWing);
 
-  // Wingtip Sidewinder-style missile rails + nav strobes
+  // Wingtip aerodynamic fairings + nav strobes
   for (const sx of [-4.12, 4.12]) {
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.6, 8), accentMat);
-    rail.rotation.x = Math.PI / 2;
-    rail.position.set(sx, 1.08, -1.7);
-    bodyGroup.add(rail);
+    const tipPod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), accentMat);
+    tipPod.rotation.x = Math.PI / 2;
+    tipPod.position.set(sx, 1.08, -1.7);
+    bodyGroup.add(tipPod);
   }
   const navRed = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 8, 6),

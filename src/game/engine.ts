@@ -11,7 +11,6 @@ import {
   animateCharacterRig,
   createCharacterMesh,
   createVehicleMesh,
-  setRigWeapon,
 } from './models';
 import { ProceduralTextures, createProceduralTextures } from './textures';
 import {
@@ -25,8 +24,6 @@ import {
   RadioStation,
   TimeOfDay,
   VehicleKind,
-  WEAPONS,
-  WeaponId,
   WorldId,
 } from './types';
 import { CityWorld, KnockableProp, buildViceWorld } from './world';
@@ -87,12 +84,6 @@ interface PedEntity {
   idleTimer: number;
   walkPhase: number;
   dirTimer: number;
-  shootCooldown: number;
-}
-
-interface Tracer {
-  line: THREE.Line;
-  life: number;
 }
 
 interface Particle {
@@ -125,7 +116,6 @@ interface HunterEntity {
   walkPhase: number;
   state: 'boating' | 'seeking' | 'fleeing_loot';
   carryingLoot: boolean;
-  shootCooldown: number;
   chatterTimer: number;
 }
 
@@ -298,8 +288,6 @@ export class ViceEngine {
   private rimLight!: THREE.DirectionalLight;
   private sunOffset = new THREE.Vector3(175, 48, -95);
   private hemiLight!: THREE.HemisphereLight;
-  private muzzleLight!: THREE.PointLight;
-  private muzzleLightTimer = 0;
   private fogColor = new THREE.Color();
 
   // Player state
@@ -311,30 +299,20 @@ export class ViceEngine {
   private playerVy = 0;
   private playerHeading = Math.PI * 0.94;
   private playerWalkPhase = 0;
-  private playerRecoil = 0;
-  private aimHoldTimer = 0;
   private health = 100;
   private armor = 50;
   private cash = 1500;
   private totalRespect = 0;
   private stuntsCount = 0;
 
-  // Vehicle / Combat / Wanted state
+  // Vehicle / Wanted state
   private vehicles: VehicleEntity[] = [];
   private peds: PedEntity[] = [];
   private hunters: HunterEntity[] = [];
-  private tracers: Tracer[] = [];
   private particles: Particle[] = [];
   private skidMarks: SkidMark[] = [];
   private skidTimer = 0;
   private activeVehicle: VehicleEntity | null = null;
-  private currentWeapon: WeaponId = 'pistol';
-  private ammo: Record<WeaponId, number> = {
-    pistol: WEAPONS.pistol.ammoCapacity,
-    smg: WEAPONS.smg.ammoCapacity,
-    shotgun: WEAPONS.shotgun.ammoCapacity,
-  };
-  private lastShotMs = 0;
   private wantedLevel = 0;
   private wantedEscapeTimer = 0;
   private bustProgress = 0;
@@ -387,7 +365,6 @@ export class ViceEngine {
   private virtualMoveX = 0;
   private virtualMoveY = 0;
   private virtualDrift = false;
-  private virtualShoot = false;
 
   // Mission / Beacon
   private missionBeacon!: THREE.Group;
@@ -521,10 +498,6 @@ export class ViceEngine {
     this.rimLight.castShadow = false;
     this.scene.add(this.rimLight);
 
-    // Muzzle Flash PointLight
-    this.muzzleLight = new THREE.PointLight(0xfef08a, 0, 14, 2);
-    this.scene.add(this.muzzleLight);
-
     // Procedural Textures & Selected Open World
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
     this.world = buildViceWorld(this.scene, this.textures, this.worldId);
@@ -584,7 +557,6 @@ export class ViceEngine {
       this.scene.remove(this.playerRig.group);
     }
     this.playerRig = createCharacterMesh(this.playerCharacter, this.textures.contactShadow);
-    setRigWeapon(this.playerRig, this.started ? this.currentWeapon : null);
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.playerRig.group.rotation.y = this.playerHeading;
     this.playerRig.group.visible = !this.activeVehicle;
@@ -811,7 +783,6 @@ export class ViceEngine {
         idleTimer: i % 4 === 0 ? 1.5 + Math.random() * 2.5 : 0,
         walkPhase: Math.random() * 6,
         dirTimer: 3 + Math.random() * 5,
-        shootCooldown: 0,
       });
     }
   }
@@ -858,7 +829,6 @@ export class ViceEngine {
 
     specs.forEach((sp, idx) => {
       const rig = createCharacterMesh('hunter', this.textures.contactShadow, sp.color, idx * 31 + 19);
-      setRigWeapon(rig, 'pistol');
       const skiffMesh = this.createHunterSkiffMesh(sp.color);
       skiffMesh.visible = sp.state === 'boating';
       rig.group.add(skiffMesh);
@@ -884,7 +854,6 @@ export class ViceEngine {
         walkPhase: Math.random() * 6,
         state: sp.state,
         carryingLoot: false,
-        shootCooldown: 0.6,
         chatterTimer: 9 + idx * 5,
       });
     });
@@ -1040,12 +1009,6 @@ export class ViceEngine {
 
     if (code === 'KeyF' || code === 'KeyE') {
       this.toggleVehicle();
-    } else if (code === 'Digit1') {
-      this.setWeapon('pistol');
-    } else if (code === 'Digit2') {
-      this.setWeapon('smg');
-    } else if (code === 'Digit3') {
-      this.setWeapon('shotgun');
     } else if (code === 'KeyR') {
       this.cycleRadio();
     } else if (code === 'KeyC') {
@@ -1071,13 +1034,6 @@ export class ViceEngine {
       return;
     }
     if (this.pointerLocked) {
-      if (e.button === 0) {
-        if (!this.activeVehicle) {
-          this.fireWeapon();
-        } else if (this.activeVehicle.kind === 'jet') {
-          this.fireJetCannons();
-        }
-      }
       return;
     }
     this.isPointerDown = true;
@@ -1112,21 +1068,6 @@ export class ViceEngine {
   };
 
   private handlePointerUp = (): void => {
-    if (
-      !this.pointerLocked &&
-      this.isPointerDown &&
-      !this.dragMoved &&
-      this.started &&
-      !this.paused &&
-      !this.wasted &&
-      !this.busted
-    ) {
-      if (!this.activeVehicle) {
-        this.fireWeapon();
-      } else if (this.activeVehicle.kind === 'jet') {
-        this.fireJetCannons();
-      }
-    }
     this.isPointerDown = false;
   };
 
@@ -1136,7 +1077,6 @@ export class ViceEngine {
     if (character) this.setCharacter(character);
     this.started = true;
     this.paused = false;
-    setRigWeapon(this.playerRig, this.currentWeapon);
     for (const ped of this.peds) {
       if (ped.alive) ped.rig.group.visible = true;
     }
@@ -1220,12 +1160,6 @@ export class ViceEngine {
     this.pushHud(true);
   }
 
-  public setWeapon(w: WeaponId): void {
-    this.currentWeapon = w;
-    setRigWeapon(this.playerRig, w);
-    this.pushHud(true);
-  }
-
   private disposeSubtree(root: THREE.Object3D): void {
     const geoms = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
@@ -1268,12 +1202,6 @@ export class ViceEngine {
       this.disposeSubtree(h.rig.group);
     }
     this.hunters = [];
-    for (const t of this.tracers) {
-      this.scene.remove(t.line);
-      t.line.geometry.dispose();
-      (t.line.material as THREE.Material).dispose();
-    }
-    this.tracers = [];
     for (const pt of this.particles) {
       this.scene.remove(pt.mesh);
       (pt.mesh.material as THREE.Material).dispose();
@@ -1427,12 +1355,10 @@ export class ViceEngine {
     moveX?: number;
     moveY?: number;
     drift?: boolean;
-    shoot?: boolean;
   }): void {
     if (opts.moveX !== undefined) this.virtualMoveX = opts.moveX;
     if (opts.moveY !== undefined) this.virtualMoveY = opts.moveY;
     if (opts.drift !== undefined) this.virtualDrift = opts.drift;
-    if (opts.shoot !== undefined) this.virtualShoot = opts.shoot;
   }
 
   public triggerActionEnterExit(): void {
@@ -1586,7 +1512,7 @@ export class ViceEngine {
         this.audio.playChime(true);
         this.showToast('DISCOVERED: Valkyrie Apex X-6 (295 MPH Prototype)! +500 Respect', 'cyan');
       } else if (closest.kind === 'jet') {
-        this.showToast('Fighter Jet: W Afterburner · A/D Roll · SPACE Climb · CLICK Twin Cannons!', 'cyan');
+        this.showToast('Fighter Jet: W Afterburner · A/D Roll · SPACE Climb · SHIFT Descend!', 'cyan');
       } else if (closest.kind === 'airliner') {
         this.showToast('Wide-Body Airliner: W Thrust · A/D Bank · SPACE Takeoff/Climb · SHIFT Descend', 'cyan');
       } else if (closest.kind === 'plane') {
@@ -1602,329 +1528,6 @@ export class ViceEngine {
       this.camYawOffset = 0;
       this.audio.playImpact(0.6);
       this.pushHud(true);
-    }
-  }
-
-  public fireJetCannons(): void {
-    const v = this.activeVehicle;
-    if (!v || v.kind !== 'jet' || this.wasted || this.busted || this.paused) return;
-    const now = performance.now();
-    if (now - this.lastShotMs < 110) return;
-    this.lastShotMs = now;
-
-    this.audio.playGunshot('smg');
-    this.camShake = Math.max(this.camShake, 0.12);
-
-    const cosP = Math.cos(v.pitch);
-    _v2.set(Math.sin(v.heading) * cosP, Math.sin(v.pitch), Math.cos(v.heading) * cosP).normalize();
-    const rightX = Math.cos(v.heading);
-    const rightZ = -Math.sin(v.heading);
-
-    for (const side of [-1.15, 1.15]) {
-      const originX = v.x + _v2.x * 4.0 + rightX * side;
-      const originY = v.y + 1.0 + _v2.y * 4.0;
-      const originZ = v.z + _v2.z * 4.0 + rightZ * side;
-
-      let hitDist = 140;
-      let hitVeh: VehicleEntity | null = null;
-      let hitHunter: HunterEntity | null = null;
-
-      for (const other of this.vehicles) {
-        if (other === v || other.health <= 0) continue;
-        const ox = other.x - originX;
-        const oy = other.y + 1.0 - originY;
-        const oz = other.z - originZ;
-        const proj = ox * _v2.x + oy * _v2.y + oz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = ox * ox + oy * oy + oz * oz - proj * proj;
-          if (perpSq < 7.5) {
-            hitDist = proj;
-            hitVeh = other;
-          }
-        }
-      }
-
-      for (const h of this.hunters) {
-        if (!h.alive) continue;
-        const hx = h.x - originX;
-        const hy = h.y + 1.0 - originY;
-        const hz = h.z - originZ;
-        const proj = hx * _v2.x + hy * _v2.y + hz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = hx * hx + hy * hy + hz * hz - proj * proj;
-          if (perpSq < 4.0) {
-            hitDist = proj;
-            hitHunter = h;
-            hitVeh = null;
-          }
-        }
-      }
-
-      const endX = originX + _v2.x * hitDist;
-      const endY = originY + _v2.y * hitDist;
-      const endZ = originZ + _v2.z * hitDist;
-
-      if (hitVeh) {
-        this.spawnBurst(endX, endY, endZ, 0xf97316, 6);
-        this.applyVehicleDamage(hitVeh, 45);
-        this.addWanted(1);
-      } else if (hitHunter) {
-        this.spawnBurst(endX, endY, endZ, 0xef4444, 5);
-        hitHunter.health -= 45;
-        if (hitHunter.health <= 0) {
-          hitHunter.alive = false;
-          hitHunter.respawnTimer = 26;
-          hitHunter.skiffMesh.visible = false;
-          hitHunter.rig.group.rotation.x = Math.PI / 2;
-          this.cash += 450;
-        }
-      }
-
-      const tGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(originX, originY, originZ),
-        new THREE.Vector3(endX, endY, endZ),
-      ]);
-      const tMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
-      const line = new THREE.Line(tGeo, tMat);
-      this.scene.add(line);
-      this.tracers.push({ line, life: 0.08 });
-    }
-  }
-
-  public fireWeapon(): void {
-    if (this.activeVehicle || this.wasted || this.busted || this.paused) return;
-    const now = performance.now();
-    const spec = WEAPONS[this.currentWeapon];
-    if (now - this.lastShotMs < spec.fireRateMs) return;
-    this.lastShotMs = now;
-
-    if (this.ammo[this.currentWeapon] <= 0) {
-      this.ammo[this.currentWeapon] = spec.ammoCapacity;
-      this.showToast(`Reloaded ${spec.name}`, 'cyan');
-      return;
-    }
-    this.ammo[this.currentWeapon]--;
-    this.audio.playGunshot(this.currentWeapon);
-    this.camShake = Math.max(this.camShake, this.currentWeapon === 'shotgun' ? 0.35 : 0.14);
-    this.playerRecoil = 1.0;
-    this.aimHoldTimer = 0.9;
-
-    for (const ped of this.peds) {
-      if (!ped.alive) continue;
-      if ((ped.x - this.playerX) ** 2 + (ped.z - this.playerZ) ** 2 < 45 * 45 && !ped.isPolice) {
-        ped.fleeing = true;
-      }
-    }
-
-    this.camera.getWorldDirection(_v1);
-    _v1.y = Math.max(-0.22, Math.min(0.22, _v1.y));
-    _v1.normalize();
-
-    this.playerHeading = Math.atan2(_v1.x, _v1.z);
-
-    const barrelReach = this.currentWeapon === 'shotgun' ? 0.96 : this.currentWeapon === 'smg' ? 0.74 : 0.62;
-    const originX = this.playerX + Math.sin(this.playerHeading) * barrelReach;
-    const originY = this.playerY + 1.34;
-    const originZ = this.playerZ + Math.cos(this.playerHeading) * barrelReach;
-
-    // Warm Muzzle Flash Light
-    this.muzzleLight.position.set(originX, originY, originZ);
-    this.muzzleLight.intensity = 6.0;
-    this.muzzleLightTimer = 0.055;
-
-    for (let p = 0; p < spec.pellets; p++) {
-      const dx = _v1.x + (Math.random() - 0.5) * spec.spread;
-      const dy = _v1.y + (Math.random() - 0.5) * spec.spread * 0.5;
-      const dz = _v1.z + (Math.random() - 0.5) * spec.spread;
-      _v2.set(dx, dy, dz).normalize();
-
-      let hitDist = spec.range;
-      let hitWall = false;
-
-      // Raycast against buildings (AABBs) so bullets cannot shoot through walls
-      for (const box of this.world.buildings) {
-        const invX = Math.abs(_v2.x) > 1e-6 ? 1 / _v2.x : 1e9;
-        const invZ = Math.abs(_v2.z) > 1e-6 ? 1 / _v2.z : 1e9;
-        const tx1 = (box.minX - originX) * invX;
-        const tx2 = (box.maxX - originX) * invX;
-        const tz1 = (box.minZ - originZ) * invZ;
-        const tz2 = (box.maxZ - originZ) * invZ;
-        const tmin = Math.max(Math.min(tx1, tx2), Math.min(tz1, tz2));
-        const tmax = Math.min(Math.max(tx1, tx2), Math.max(tz1, tz2));
-        if (tmax >= 0 && tmin <= tmax && tmin > 0 && tmin < hitDist) {
-          const hitY = originY + _v2.y * tmin;
-          if (hitY >= 0 && hitY <= box.height + 0.5) {
-            hitDist = tmin;
-            hitWall = true;
-          }
-        }
-      }
-
-      // Raycast against solid obstacles (trees, poles, coastal rocks)
-      for (const obs of this.world.obstacles) {
-        const ox = obs.x - originX;
-        const oz = obs.z - originZ;
-        const proj = ox * _v2.x + oz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = ox * ox + oz * oz - proj * proj;
-          if (perpSq < obs.radius * obs.radius) {
-            const tHit = Math.max(0.1, proj - Math.sqrt(obs.radius * obs.radius - perpSq));
-            const hitY = originY + _v2.y * tHit;
-            if (hitY >= 0 && hitY <= obs.height && tHit < hitDist) {
-              hitDist = tHit;
-              hitWall = true;
-            }
-          }
-        }
-      }
-
-      let hitPed: PedEntity | null = null;
-      for (const ped of this.peds) {
-        if (!ped.alive) continue;
-        const px = ped.x - originX;
-        const pz = ped.z - originZ;
-        const proj = px * _v2.x + pz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = px * px + pz * pz - proj * proj;
-          if (perpSq < 0.72) {
-            hitDist = proj;
-            hitPed = ped;
-            hitWall = false;
-          }
-        }
-      }
-
-      let hitHunter: HunterEntity | null = null;
-      for (const h of this.hunters) {
-        if (!h.alive) continue;
-        const hx = h.x - originX;
-        const hz = h.z - originZ;
-        const proj = hx * _v2.x + hz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = hx * hx + hz * hz - proj * proj;
-          if (perpSq < 0.8) {
-            hitDist = proj;
-            hitHunter = h;
-            hitPed = null;
-            hitWall = false;
-          }
-        }
-      }
-
-      let hitVeh: VehicleEntity | null = null;
-      for (const veh of this.vehicles) {
-        if (veh.health <= 0) continue;
-        const vx = veh.x - originX;
-        const vz = veh.z - originZ;
-        const proj = vx * _v2.x + vz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = vx * vx + vz * vz - proj * proj;
-          if (perpSq < 2.2) {
-            hitDist = proj;
-            hitVeh = veh;
-            hitPed = null;
-            hitHunter = null;
-            hitWall = false;
-          }
-        }
-      }
-
-      let hitKnock: KnockableProp | null = null;
-      for (const k of this.world.knockables) {
-        if (k.knocked) continue;
-        const kx = k.x - originX;
-        const kz = k.z - originZ;
-        const proj = kx * _v2.x + kz * _v2.z;
-        if (proj > 0 && proj < hitDist) {
-          const perpSq = kx * kx + kz * kz - proj * proj;
-          if (perpSq < (k.radius + 0.15) ** 2) {
-            const tHit = Math.max(0.1, proj);
-            const hitY = originY + _v2.y * tHit;
-            if (hitY >= 0 && hitY <= k.height && tHit < hitDist) {
-              hitDist = tHit;
-              hitKnock = k;
-              hitPed = null;
-              hitHunter = null;
-              hitVeh = null;
-              hitWall = false;
-            }
-          }
-        }
-      }
-
-      if (hitHunter) {
-        hitHunter.health -= spec.damage;
-        this.spawnBurst(hitHunter.x, hitHunter.y + 1.1, hitHunter.z, 0xef4444, 5);
-        if (hitHunter.health <= 0) {
-          hitHunter.alive = false;
-          hitHunter.respawnTimer = 26;
-          hitHunter.skiffMesh.visible = false;
-          hitHunter.rig.group.rotation.x = Math.PI / 2;
-          hitHunter.rig.group.position.y = Math.max(0.25, hitHunter.y + 0.25);
-          if (hitHunter.carryingLoot) {
-            hitHunter.carryingLoot = false;
-            this.cash += 7500;
-            this.totalRespect += 450;
-            this.audio.playChime(true);
-            this.showToast(`Recovered Treasure Loot from ${hitHunter.name}! +$7,500`, 'emerald');
-            this.pushChatMessage('System', 'system', `${hitHunter.name} dropped the stolen treasure! Loot recovered (+$7,500).`);
-          } else {
-            this.cash += 450;
-            this.totalRespect += 60;
-            this.showToast(`Took out rival hunter ${hitHunter.name} (+$450)`, 'amber');
-          }
-        }
-      } else if (hitPed) {
-        hitPed.health -= spec.damage;
-        this.spawnBurst(hitPed.x, 1.2, hitPed.z, 0xef4444, 5);
-        if (hitPed.health <= 0) {
-          hitPed.alive = false;
-          hitPed.respawnTimer = 18;
-          hitPed.rig.group.rotation.x = Math.PI / 2;
-          hitPed.rig.group.position.y = 0.25;
-          this.cash += hitPed.isPolice ? 150 : 75;
-          this.totalRespect += 25;
-          this.addWanted(hitPed.isPolice ? 2 : 1);
-        } else {
-          this.addWanted(1);
-        }
-      } else if (hitVeh) {
-        this.spawnBurst(
-          originX + _v2.x * hitDist,
-          originY + _v2.y * hitDist,
-          originZ + _v2.z * hitDist,
-          0xfbbf24,
-          4
-        );
-        if (hitVeh.occupiedBy === 'police' || hitVeh.occupiedBy === 'npc') {
-          this.addWanted(1);
-        }
-        this.applyVehicleDamage(hitVeh, spec.damage * 0.85);
-      } else if (hitKnock) {
-        this.knockDownProp(hitKnock, _v2.x, _v2.z, 12);
-      } else if (hitWall) {
-        this.spawnBurst(
-          originX + _v2.x * hitDist,
-          originY + _v2.y * hitDist,
-          originZ + _v2.z * hitDist,
-          0xe2e8f0,
-          3
-        );
-      }
-
-      const endPos = new THREE.Vector3(
-        originX + _v2.x * hitDist,
-        originY + _v2.y * hitDist,
-        originZ + _v2.z * hitDist
-      );
-      const tGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(originX, originY, originZ),
-        endPos,
-      ]);
-      const tMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 });
-      const line = new THREE.Line(tGeo, tMat);
-      this.scene.add(line);
-      this.tracers.push({ line, life: 0.08 });
     }
   }
 
@@ -2205,21 +1808,9 @@ export class ViceEngine {
     tc.haloMesh.position.y = 0.26 + Math.sin(time * 2.8) * 0.07;
     tc.beamMesh.visible = !this.treasureOpened;
     tc.glowLight.intensity = this.treasureOpened ? 14 : 7.5 + Math.sin(time * 3.4) * 2.2;
-
-    // Muzzle light decay
-    if (this.muzzleLightTimer > 0) {
-      this.muzzleLightTimer -= dt;
-      if (this.muzzleLightTimer <= 0) {
-        this.muzzleLight.intensity = 0;
-      }
-    }
   }
 
   private updatePlayer(dt: number): void {
-    if (!this.activeVehicle && this.virtualShoot) {
-      this.fireWeapon();
-    }
-
     if (this.activeVehicle) {
       this.playerX = this.activeVehicle.x;
       this.playerY = this.activeVehicle.y;
@@ -2306,9 +1897,6 @@ export class ViceEngine {
     this.playerX = resolved.x;
     this.playerZ = resolved.z;
 
-    this.playerRecoil = Math.max(0, this.playerRecoil - dt * 8.5);
-    this.aimHoldTimer = Math.max(0, this.aimHoldTimer - dt);
-
     const onDryLand = this.isOnLand(this.playerX, this.playerZ);
     const groundY = this.getGroundHeightAt(this.playerX, this.playerZ, this.playerY);
     const swimming = !onDryLand && this.playerY <= -0.15;
@@ -2333,25 +1921,8 @@ export class ViceEngine {
       }
     }
 
-    // In free mouse look or right after firing, align character gun stance to camera aim direction when standing
-    if (mag <= 0.05 && !swimming && (this.pointerLocked || this.aimHoldTimer > 0)) {
-      this.camera.getWorldDirection(_v1);
-      _v1.y = 0;
-      if (_v1.lengthSq() > 1e-4) {
-        _v1.normalize();
-        const aimAngle = Math.atan2(_v1.x, _v1.z);
-        const diff = Math.atan2(Math.sin(aimAngle - this.playerHeading), Math.cos(aimAngle - this.playerHeading));
-        this.playerHeading += diff * Math.min(1, dt * 12);
-      }
-    }
-
     const speedNorm = mag > 0.05 ? (sprinting ? 1.0 : 0.56) : 0;
-    const isAiming = this.virtualShoot || this.isPointerDown || this.aimHoldTimer > 0;
     animateCharacterRig(this.playerRig, this.playerWalkPhase, speedNorm, {
-      aiming: isAiming,
-      gunStance: !swimming && !(sprinting && mag > 0.05),
-      weapon: this.currentWeapon,
-      recoil: this.playerRecoil,
       swimming,
       idleTime: this.elapsed,
       seed: 7,
@@ -2360,7 +1931,7 @@ export class ViceEngine {
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.playerRig.group.rotation.y = this.playerHeading;
 
-    // Armory Supply Pad inside Vice Mart & Armory
+    // Medbay Supply Pad inside Vice Mart & Medbay
     if (this.supplyCooldown > 0) {
       this.supplyCooldown = Math.max(0, this.supplyCooldown - dt);
     } else {
@@ -2368,12 +1939,9 @@ export class ViceEngine {
         if (Math.hypot(this.playerX - pad.x, this.playerZ - pad.z) < pad.radius) {
           this.health = 100;
           this.armor = 100;
-          this.ammo.pistol = WEAPONS.pistol.ammoCapacity;
-          this.ammo.smg = WEAPONS.smg.ammoCapacity;
-          this.ammo.shotgun = WEAPONS.shotgun.ammoCapacity;
           this.supplyCooldown = 20;
           this.audio.playChime(true);
-          this.showToast('Vice Mart Armory: Health, Armor & Ammo Restocked!', 'emerald');
+          this.showToast('Vice Mart Medbay: Health & Armor Restocked!', 'emerald');
           break;
         }
       }
@@ -2388,12 +1956,9 @@ export class ViceEngine {
           this.cash += 1500;
           this.health = 100;
           this.armor = 100;
-          this.ammo.pistol = WEAPONS.pistol.ammoCapacity;
-          this.ammo.smg = WEAPONS.smg.ammoCapacity;
-          this.ammo.shotgun = WEAPONS.shotgun.ammoCapacity;
           this.islandStashCooldown = 30;
           this.audio.playChime(true);
-          this.showToast('Key Leonida Stash: +$1,500 & Full Gear!', 'emerald');
+          this.showToast('Key Leonida Stash: +$1,500 & Full Armor!', 'emerald');
           break;
         }
       }
@@ -3178,9 +2743,6 @@ export class ViceEngine {
       }
 
       animateCharacterRig(ped.rig, ped.walkPhase, moveNorm, {
-        aiming: ped.isPolice && this.wantedLevel > 0,
-        gunStance: ped.isPolice && this.wantedLevel > 0,
-        weapon: 'pistol',
         cowering: ped.fleeing && ped.cowerTimer > 0,
         idleTime: this.elapsed,
         seed: ped.id,
@@ -3422,16 +2984,6 @@ export class ViceEngine {
           h.state = h.carryingLoot ? 'fleeing_loot' : 'seeking';
           h.skiffMesh.visible = false;
 
-          if (distPlayerSq < 16 * 16 && !this.activeVehicle) {
-            h.shootCooldown -= aiDt;
-            if (h.shootCooldown <= 0) {
-              h.shootCooldown = 1.65;
-              if (Math.random() < 0.45) {
-                this.takeDamage(5);
-              }
-            }
-          }
-
           if (dist > 1.8) {
             const desiredAngle = Math.atan2(dx, dz);
             const diff = Math.atan2(Math.sin(desiredAngle - h.heading), Math.cos(desiredAngle - h.heading));
@@ -3486,16 +3038,11 @@ export class ViceEngine {
         } else if (h.speed > 0.05) {
           h.walkPhase += dt * 9.5;
           animateCharacterRig(h.rig, h.walkPhase, 0.85, {
-            aiming: distPlayerSq < 16 * 16,
-            gunStance: distPlayerSq < 22 * 22,
-            weapon: 'pistol',
             seed: h.id,
           });
         } else {
           animateCharacterRig(h.rig, 0, 0, {
-            aiming: distPlayerSq < 16 * 16,
-            gunStance: true,
-            weapon: 'pistol',
+            idleTime: this.elapsed,
             seed: h.id,
           });
         }
@@ -3996,17 +3543,6 @@ export class ViceEngine {
   }
 
   private updateEffects(dt: number): void {
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      const t = this.tracers[i];
-      t.life -= dt;
-      if (t.life <= 0) {
-        this.scene.remove(t.line);
-        t.line.geometry.dispose();
-        (t.line.material as THREE.Material).dispose();
-        this.tracers.splice(i, 1);
-      }
-    }
-
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -4400,8 +3936,6 @@ export class ViceEngine {
       rpm,
       drifting: !!this.activeVehicle && (this.keys.has('Space') || this.virtualDrift) && speedMph > 20,
       nearVehiclePrompt: nearPrompt,
-      weapon: this.currentWeapon,
-      ammo: { ...this.ammo },
       timeOfDay: this.timeOfDay,
       cameraMode: this.cameraMode,
       mouseLockEnabled: this.mouseLockEnabled,

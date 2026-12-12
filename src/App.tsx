@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { ViceEngine } from './game/engine';
-import { HudSnapshot, WEAPONS } from './game/types';
+import { HudSnapshot } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   started: false,
@@ -25,12 +25,6 @@ const INITIAL_HUD: HudSnapshot = {
   rpm: 0,
   drifting: false,
   nearVehiclePrompt: null,
-  weapon: 'pistol',
-  ammo: {
-    pistol: WEAPONS.pistol.ammoCapacity,
-    smg: WEAPONS.smg.ammoCapacity,
-    shotgun: WEAPONS.shotgun.ammoCapacity,
-  },
   timeOfDay: 'sunset',
   cameraMode: 'chase',
   mouseLockEnabled: false,
